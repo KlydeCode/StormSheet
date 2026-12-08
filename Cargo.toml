@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+# Built after the app: it embeds target/release/stormsheet.exe (see installer/build.ps1).
+exclude = ["installer"]
+
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3

@@ -1,0 +1,12 @@
+[package]
+name = "stormsheet-setup"
+version = "1.0.0"
+edition = "2024"
+description = "Installateur Windows de StormSheet (embarque target/release/stormsheet.exe)"
+
+[dependencies]
+rfd = "0.18.0"
+
+[profile.release]
+opt-level = "z"
+strip = true

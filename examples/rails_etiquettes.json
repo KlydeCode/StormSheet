@@ -1,0 +1,316 @@
+{
+ "components": [
+  {
+   "kind": {
+    "Rail": {
+     "wave": "Dc",
+     "vpp": 0.0,
+     "offset": 12.0,
+     "freq": 0.0,
+     "duty": 0.5,
+     "phase_deg": 0.0
+    }
+   },
+   "pos": [
+    -22,
+    -6
+   ],
+   "rot": 0,
+   "label": "PWR1"
+  },
+  {
+   "kind": {
+    "Electrolytic": {
+     "farads": 0.0001
+    }
+   },
+   "pos": [
+    -19,
+    -4
+   ],
+   "rot": 1,
+   "label": "C1"
+  },
+  {
+   "kind": {
+    "Regulator": {
+     "vout": 5.0,
+     "dropout": 2.0
+    }
+   },
+   "pos": [
+    -14,
+    -6
+   ],
+   "rot": 0,
+   "label": "U1"
+  },
+  {
+   "kind": {
+    "Electrolytic": {
+     "farads": 0.0001
+    }
+   },
+   "pos": [
+    -9,
+    -4
+   ],
+   "rot": 1,
+   "label": "C2"
+  },
+  {
+   "kind": {
+    "Rail": {
+     "wave": "Sine",
+     "vpp": 2.0,
+     "offset": 0.0,
+     "freq": 1000.0,
+     "duty": 0.5,
+     "phase_deg": 0.0
+    }
+   },
+   "pos": [
+    -22,
+    4
+   ],
+   "rot": 0,
+   "label": "PWR2"
+  },
+  {
+   "kind": {
+    "NetLabel": {
+     "name": "VCC5",
+     "dir": "Output"
+    }
+   },
+   "pos": [
+    -8,
+    -6
+   ],
+   "rot": 0,
+   "label": ""
+  },
+  {
+   "kind": {
+    "NetLabel": {
+     "name": "SIG",
+     "dir": "Output"
+    }
+   },
+   "pos": [
+    -8,
+    4
+   ],
+   "rot": 0,
+   "label": ""
+  },
+  {
+   "kind": {
+    "NetLabel": {
+     "name": "VCC5",
+     "dir": "Input"
+    }
+   },
+   "pos": [
+    8,
+    -6
+   ],
+   "rot": 2,
+   "label": ""
+  },
+  {
+   "kind": {
+    "Resistor": {
+     "ohms": 330.0
+    }
+   },
+   "pos": [
+    11,
+    -6
+   ],
+   "rot": 0,
+   "label": "R1"
+  },
+  {
+   "kind": {
+    "Led": {
+     "vf": 2.0,
+     "color": 2162464
+    }
+   },
+   "pos": [
+    17,
+    -6
+   ],
+   "rot": 0,
+   "label": "D1"
+  },
+  {
+   "kind": {
+    "NetLabel": {
+     "name": "SIG",
+     "dir": "Input"
+    }
+   },
+   "pos": [
+    8,
+    4
+   ],
+   "rot": 2,
+   "label": ""
+  },
+  {
+   "kind": {
+    "Resistor": {
+     "ohms": 1000.0
+    }
+   },
+   "pos": [
+    11,
+    4
+   ],
+   "rot": 0,
+   "label": "R2"
+  },
+  {
+   "kind": {
+    "Capacitor": {
+     "farads": 1e-07
+    }
+   },
+   "pos": [
+    15,
+    6
+   ],
+   "rot": 1,
+   "label": "C3"
+  },
+  {
+   "kind": "Ground",
+   "pos": [
+    -19,
+    -2
+   ],
+   "rot": 0,
+   "label": ""
+  },
+  {
+   "kind": "Ground",
+   "pos": [
+    -14,
+    -4
+   ],
+   "rot": 0,
+   "label": ""
+  },
+  {
+   "kind": "Ground",
+   "pos": [
+    -9,
+    -2
+   ],
+   "rot": 0,
+   "label": ""
+  },
+  {
+   "kind": "Ground",
+   "pos": [
+    21,
+    -6
+   ],
+   "rot": 0,
+   "label": ""
+  },
+  {
+   "kind": "Ground",
+   "pos": [
+    15,
+    8
+   ],
+   "rot": 0,
+   "label": ""
+  }
+ ],
+ "wires": [
+  {
+   "a": [
+    -22,
+    -6
+   ],
+   "b": [
+    -17,
+    -6
+   ]
+  },
+  {
+   "a": [
+    -11,
+    -6
+   ],
+   "b": [
+    -8,
+    -6
+   ]
+  },
+  {
+   "a": [
+    -22,
+    4
+   ],
+   "b": [
+    -8,
+    4
+   ]
+  },
+  {
+   "a": [
+    8,
+    -6
+   ],
+   "b": [
+    9,
+    -6
+   ]
+  },
+  {
+   "a": [
+    13,
+    -6
+   ],
+   "b": [
+    15,
+    -6
+   ]
+  },
+  {
+   "a": [
+    19,
+    -6
+   ],
+   "b": [
+    21,
+    -6
+   ]
+  },
+  {
+   "a": [
+    8,
+    4
+   ],
+   "b": [
+    9,
+    4
+   ]
+  },
+  {
+   "a": [
+    13,
+    4
+   ],
+   "b": [
+    15,
+    4
+   ]
+  }
+ ]
+}
