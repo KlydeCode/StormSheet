@@ -284,7 +284,7 @@ impl Simulator {
         let (mut d, mut e, mut s) = (vec![], vec![], vec![]);
         for (i, c) in self.comps.iter().enumerate() {
             match c.kind {
-                Kind::Capacitor { .. } | Kind::Electrolytic { .. } | Kind::Inductor { .. } | Kind::Transformer { .. } | Kind::CenterTapTransformer { .. } | Kind::DcMotor { .. } | Kind::UniversalMotor { .. } | Kind::Crystal { .. } | Kind::Fuse { .. } => d.push(i),
+                Kind::Capacitor { .. } | Kind::Electrolytic { .. } | Kind::Inductor { .. } | Kind::Transformer { .. } | Kind::CenterTapTransformer { .. } | Kind::DcMotor { .. } | Kind::UniversalMotor { .. } | Kind::Crystal { .. } | Kind::Fuse { .. } | Kind::Npn { .. } | Kind::Pnp { .. } => d.push(i),
                 Kind::Relay { .. } | Kind::RelaySpdt { .. } | Kind::RelayDpdt { .. } => {
                     d.push(i);
                     e.push(i);
@@ -412,7 +412,7 @@ impl Simulator {
         // impulse current on into a trapezoidal history.
         let be = init || self.be > 0;
         for c in self.comps.iter_mut() {
-            devices::companion(c, h, be);
+            devices::companion(c, h, be, init);
         }
     }
 

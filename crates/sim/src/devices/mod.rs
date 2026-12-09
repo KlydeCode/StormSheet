@@ -121,6 +121,9 @@ pub(crate) fn stamp(m: &mut Mna, c: &mut Comp, n: &Pins, x: &[f64], t: f64, idx:
                     m.rhs(ix(nodes[t]), -d.ieq[t]);
                 }
             }
+            if matches!(c.kind, Kind::Npn { .. } | Kind::Pnp { .. }) {
+                bjt::stamp_caps(m, c, nodes);
+            }
             limited
         }
     }
@@ -147,6 +150,11 @@ pub(crate) fn current(c: &Comp, x: &[f64], out: &mut [f64]) {
                     *o = i;
                 }
             }
+            if matches!(c.kind, Kind::Npn { .. } | Kind::Pnp { .. }) {
+                for (o, i) in out.iter_mut().zip(bjt::cap_currents(c, x)) {
+                    *o += i;
+                }
+            }
         }
     }
 }
@@ -164,9 +172,11 @@ pub(crate) fn discrete(c: &Comp, x: &[f64], init: bool) -> Discrete {
     }
 }
 
-/// Companion model of a reactive part for a step of length `h` (`be`: backward Euler).
-pub(crate) fn companion(c: &mut Comp, h: f64, be: bool) {
+/// Companion model of a reactive part for a step of length `h` (`be`: backward Euler; `init`: the
+/// t = 0 operating point).
+pub(crate) fn companion(c: &mut Comp, h: f64, be: bool, init: bool) {
     match c.kind {
+        Kind::Npn { .. } | Kind::Pnp { .. } => bjt::companion(c, h, init),
         Kind::Capacitor { .. } | Kind::Electrolytic { .. } | Kind::Inductor { .. } | Kind::Crystal { .. } => passive::companion(c, h, be),
         Kind::Transformer { .. } | Kind::CenterTapTransformer { .. } | Kind::Relay { .. } | Kind::RelaySpdt { .. } | Kind::RelayDpdt { .. } | Kind::UniversalMotor { .. } | Kind::DcMotor { .. } => magnetic::companion(c, h, be),
         _ => {}
@@ -177,6 +187,10 @@ pub(crate) fn companion(c: &mut Comp, h: f64, be: bool) {
 pub(crate) fn commit(c: &mut Comp, x: &[f64], h: f64, be: bool) -> bool {
     match c.kind {
         Kind::Capacitor { .. } | Kind::Electrolytic { .. } | Kind::Inductor { .. } | Kind::Crystal { .. } | Kind::Fuse { .. } => passive::commit(c, x, h, be),
+        Kind::Npn { .. } | Kind::Pnp { .. } => {
+            bjt::commit(c, x);
+            false
+        }
         Kind::Transformer { .. } | Kind::CenterTapTransformer { .. } | Kind::Relay { .. } | Kind::RelaySpdt { .. } | Kind::RelayDpdt { .. } | Kind::DcMotor { .. } | Kind::UniversalMotor { .. } => {
             magnetic::commit(c, x, h, be);
             false

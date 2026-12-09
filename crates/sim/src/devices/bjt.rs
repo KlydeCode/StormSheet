@@ -1,8 +1,44 @@
 //! Bipolar transistors: NPN, PNP (Ebers-Moll transport model with the Early effect).
 
-use super::Nl;
-use crate::engine::{junc_x, lim, xmax};
+use super::{Comp, Nl};
+use crate::engine::{Mna, ix, junc_x, lim, volt, xmax};
 use circuit::{Kind, VT};
+
+/// Junction capacitances, base-emitter and base-collector (a BC547B's CJE 11.5 pF, CJC 5.25 pF).
+/// Without stored charge, two transistors in a loop (astable or bistable multivibrator, Schmitt
+/// trigger) reach a point where the solution must jump while no nearby one exists, and Newton
+/// cannot converge at any step. Backward Euler: they only need to make the flip continuous, and a
+/// stiff 10 pF in a microsecond step would ring under the trapezoidal rule.
+/// shortcut: constant, the same for every part; take CJE/CJC per part if fast switching ever matters.
+const CJE: f64 = 10e-12;
+const CJC: f64 = 5e-12;
+
+/// Companion conductances of the junction capacitances for a step `h` (open at the t = 0 point).
+/// State: s[0] = V(BE), s[1] = V(BC) at the last step; s[4..8] = (g, ih) of BE, then BC.
+pub(super) fn companion(c: &mut Comp, h: f64, init: bool) {
+    let (ge, gc) = if init { (0.0, 0.0) } else { (CJE / h, CJC / h) };
+    (c.s[4], c.s[5], c.s[6], c.s[7]) = (ge, -ge * c.s[0], gc, -gc * c.s[1]);
+}
+
+pub(super) fn stamp_caps(m: &mut Mna, c: &Comp, nodes: [usize; 3]) {
+    for (k, g, ih) in [(nodes[2], c.s[4], c.s[5]), (nodes[0], c.s[6], c.s[7])] {
+        m.g(ix(nodes[1]), ix(k), g);
+        m.src(ix(nodes[1]), ix(k), ih);
+    }
+}
+
+/// Junction capacitance currents into (C, B, E) at `x`.
+pub(super) fn cap_currents(c: &Comp, x: &[f64]) -> [f64; 3] {
+    let v = |k: usize| volt(x, c.nd[k]);
+    let ie = c.s[4] * (v(1) - v(2)) + c.s[5];
+    let ic = c.s[6] * (v(1) - v(0)) + c.s[7];
+    [-ic, ie + ic, -ie]
+}
+
+pub(super) fn commit(c: &mut Comp, x: &[f64]) {
+    let v = |k: usize| volt(x, c.nd[k]);
+    (c.s[0], c.s[1]) = (v(1) - v(2), v(1) - v(0));
+}
 
 /// NPN or PNP (pins C, B, E).
 pub(super) fn nl(kind: &Kind, v: [f64; 3], vl: &mut [f64], limit: bool) -> Nl {
