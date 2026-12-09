@@ -142,7 +142,7 @@ fn shots_round5() {
 fn round5_shots() {
     use circuit::{Circuit, Component, Kind, LabelDir, Waveform};
     let rail = |wave, vpp, offset| Kind::Rail { wave, vpp, offset, freq: 1000.0, duty: 0.5, phase_deg: 0.0 };
-    let comp = |kind, pos, rot| Component { kind, pos, rot, label: String::new(), part: None, rating: Default::default(), heatsink: None };
+    let comp = |kind, pos, rot| Component { kind, pos, rot, label: String::new(), part: None, rating: Default::default() };
     // Labels: one row per direction, one column per rotation.
     let mut labels = Circuit::default();
     for (r, dir) in [LabelDir::Plain, LabelDir::Input, LabelDir::Output, LabelDir::Bidir].into_iter().enumerate() {
@@ -194,25 +194,6 @@ fn round5_shots() {
     app.editor.parts_open = true;
     shoot("parts_tab_light_1", app, (1280.0, 720.0), 6);
     shoot("parts_tab_empty", App::default(), (1280.0, 720.0), 4);
-}
-
-/// LM7805 at 0,5 A (load 10 Ω) in a TO-220: overheating in free air, cool on a Fischer SK 104 50,8.
-#[test]
-#[ignore]
-fn shots_thermal() {
-    use circuit::{Kind, Rating, rating};
-    for (name, sink) in [("thermal_7805_free_air", None), ("thermal_7805_heatsink", Some("Fischer SK 104 50,8"))] {
-        let mut app = with_example(24);
-        let c = &mut app.editor.circuit.components;
-        c[7].rating = Rating { vmax: Some(35.0), imax: Some(1.0), ..rating::TO220 };
-        c[7].heatsink = sink.map(String::from);
-        c[11].kind = Kind::Resistor { ohms: 10.0 };
-        c[11].rating = Rating::presets(&c[11].kind)[4].1; // 5 W
-        c[6].rating = Rating::presets(&c[6].kind)[3].1; // 25 V
-        app.editor.select(7);
-        app.start();
-        shoot_with(name, app, (1600.0, 900.0), 10, |h| h.state_mut().heat_for_shot(0.3, 1500));
-    }
 }
 
 /// Frame time of `App::ui` (no GPU render) on running examples:

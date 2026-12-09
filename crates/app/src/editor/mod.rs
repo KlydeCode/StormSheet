@@ -18,7 +18,7 @@ use std::sync::Arc;
 pub use si::{fmt_si, format_si};
 pub use symbols::bbox;
 pub use chooser::pin_names;
-pub use rating::{TJ_MARGIN, issue_text};
+pub use rating::issue_text;
 
 #[derive(Clone, PartialEq, Default)]
 enum Tool {
@@ -762,7 +762,7 @@ mod tests {
         e.start_place(k.clone());
         e.place_part = Some("1N4007".into());
         let placing = e.place_target();
-        e.circuit.components.push(circuit::Component { kind: k, pos: (0, 0), rot: 0, label: "D1".into(), part: None, rating: Default::default(), heatsink: None });
+        e.circuit.components.push(circuit::Component { kind: k, pos: (0, 0), rot: 0, label: "D1".into(), part: None, rating: Default::default() });
         e.tag_new_parts(0, placing);
         assert_eq!(e.circuit.components[0].part.as_deref(), Some("1N4007"));
         // Choosing another tool forgets the part.
@@ -783,7 +783,7 @@ mod tests {
     #[test]
     fn shift_n_cycles_label_direction() {
         let mut e = Editor::default();
-        e.circuit.components.push(circuit::Component { kind: Kind::NetLabel { name: "A".into(), dir: LabelDir::Plain }, pos: (0, 0), rot: 0, label: String::new(), part: None, rating: Default::default(), heatsink: None });
+        e.circuit.components.push(circuit::Component { kind: Kind::NetLabel { name: "A".into(), dir: LabelDir::Plain }, pos: (0, 0), rot: 0, label: String::new(), part: None, rating: Default::default() });
         e.select(0);
         for want in [LabelDir::Input, LabelDir::Output, LabelDir::Bidir, LabelDir::Plain] {
             e.cycle_label_dir();

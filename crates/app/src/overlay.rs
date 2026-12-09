@@ -830,7 +830,7 @@ mod tests {
     use circuit::{Component, Wire};
 
     fn res(pos: Pos) -> Component {
-        Component { kind: Kind::Resistor { ohms: 1.0 }, pos, rot: 0, label: String::new(), part: None, rating: Default::default(), heatsink: None }
+        Component { kind: Kind::Resistor { ohms: 1.0 }, pos, rot: 0, label: String::new(), part: None, rating: Default::default() }
     }
     fn w(a: Pos, b: Pos) -> Wire {
         Wire { a, b }
@@ -909,7 +909,7 @@ mod tests {
     #[test]
     fn labels_link_zones_without_wires() {
         // Two nets joined only by same-named labels: current still has a path, KCL holds.
-        let lbl = |n: &str, pos| Component { kind: Kind::NetLabel { name: n.into(), dir: Default::default() }, pos, rot: 0, label: String::new(), part: None, rating: Default::default(), heatsink: None };
+        let lbl = |n: &str, pos| Component { kind: Kind::NetLabel { name: n.into(), dir: Default::default() }, pos, rot: 0, label: String::new(), part: None, rating: Default::default() };
         let c = Circuit { components: vec![res((0, 0)), res((20, 0)), lbl("A", (2, 0)), lbl("A", (18, 0))], wires: vec![] };
         let g = Graph::build(&c);
         assert!(g.edges.is_empty());
@@ -952,7 +952,7 @@ mod tests {
     // ---- Physics invariants of the animated current, on real simulations ----
 
     fn part(kind: Kind, pos: Pos, rot: u8) -> Component {
-        Component { kind, pos, rot, label: String::new(), part: None, rating: Default::default(), heatsink: None }
+        Component { kind, pos, rot, label: String::new(), part: None, rating: Default::default() }
     }
     fn dc(v: f64) -> Kind {
         Kind::VoltageSource { wave: circuit::Waveform::Dc, vpp: 0.0, offset: v, freq: 0.0, duty: 0.5, phase_deg: 0.0 }

@@ -69,7 +69,7 @@ fn reg_set(key: &str, name: Option<&str>, value: &str) -> Result<(), String> {
 
 fn make_shortcut(lnk: &Path, target: &Path) -> Result<(), String> {
     // Paths go through environment variables, not the script text: no quoting issues.
-    let script = "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:SS_LNK);$s.TargetPath=$env:SS_TARGET;$s.WorkingDirectory=$env:SS_DIR;$s.Save()";
+    let script = "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:SS_LNK);$s.TargetPath=$env:SS_TARGET;$s.WorkingDirectory=$env:SS_DIR;$s.IconLocation=$env:SS_TARGET+',0';$s.Save()";
     use std::os::windows::process::CommandExt;
     let st = Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])

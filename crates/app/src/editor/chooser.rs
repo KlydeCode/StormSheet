@@ -221,7 +221,7 @@ pub(super) struct Entry {
     pub desc: String,
     /// Where a real part's values come from.
     pub source: Option<String>,
-    /// Real part's absolute maximum ratings and thermal data (`Rating::NONE` otherwise).
+    /// Real part's absolute maximum ratings (`Rating::NONE` otherwise).
     pub rating: Rating,
     /// Real part's package ("TO-220", "Radial Ø8×15 mm"…), empty otherwise.
     pub package: String,
@@ -402,11 +402,6 @@ pub(super) fn key_values(k: &Kind) -> Vec<(String, String)> {
         .collect()
 }
 
-/// "62,5" / "0,75": at most 2 decimals, French comma.
-fn num(x: f64) -> String {
-    format!("{}", (x * 100.0).round() / 100.0).replace('.', ",")
-}
-
 /// Package and rated limits of a real part as (label, text) rows; empty for generic parts.
 pub(super) fn limits(e: &Entry) -> Vec<(&'static str, String)> {
     let r = &e.rating;
@@ -423,15 +418,6 @@ pub(super) fn limits(e: &Entry) -> Vec<(&'static str, String)> {
     }
     if let Some(x) = r.pmax {
         v.push(("Puissance max", si(x, "W")));
-    }
-    if let Some(x) = r.tj_max {
-        v.push(("Tj max", format!("{} °C", num(x))));
-    }
-    if let Some(x) = r.rth_jc {
-        v.push(("Rth jonction-boîtier", format!("{} K/W", num(x))));
-    }
-    if let Some(x) = r.rth_ja {
-        v.push(("Rth jonction-air", format!("{} K/W", num(x))));
     }
     v
 }
@@ -772,9 +758,6 @@ mod tests {
         let l = limits(&e);
         let get = |k: &str| l.iter().find(|x| x.0 == k).map(|x| x.1.clone());
         assert_eq!(get("Boîtier").as_deref(), Some("TO-220"));
-        assert_eq!(get("Tj max").as_deref(), Some("150 °C"));
-        assert_eq!(get("Rth jonction-boîtier").as_deref(), Some("3 K/W"));
-        assert_eq!(get("Rth jonction-air").as_deref(), Some("62,5 K/W"));
         assert!(get("Tension max").is_some_and(|v| v.contains("35")), "{l:?}");
         // Generic parts and imported models have no limits.
         assert!(limits(&filter("Resistor", &[])[0]).is_empty());

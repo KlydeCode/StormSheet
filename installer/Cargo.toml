@@ -7,6 +7,9 @@ description = "Installateur Windows de StormSheet (embarque target/release/storm
 [dependencies]
 rfd = "0.18.0"
 
+[build-dependencies]
+embed-resource = "3"
+
 [profile.release]
 opt-level = "z"
 strip = true

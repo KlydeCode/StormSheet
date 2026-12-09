@@ -42,8 +42,6 @@ pub struct Prefs {
     /// Upper bound of one simulation chunk (s); 0 = automatic.
     pub max_step: f64,
     pub precision: Precision,
-    /// Ambient temperature of the stress evaluation, °C.
-    pub ambient: f64,
     /// Right dock: height of the scope area, and whether the dock is shown.
     pub dock_scope_h: f32,
     pub dock_open: bool,
@@ -63,7 +61,6 @@ impl Default for Prefs {
             speed: 1e-3,
             max_step: 0.0,
             precision: Precision::Normal,
-            ambient: 25.0,
             dock_scope_h: 480.0,
             dock_open: true,
         }
@@ -124,7 +121,6 @@ impl Prefs {
         if !(self.max_step.is_finite() && self.max_step >= 0.0) {
             self.max_step = 0.0;
         }
-        self.ambient = if self.ambient.is_finite() { self.ambient.clamp(-40.0, 125.0) } else { 25.0 };
         self.dock_scope_h = if self.dock_scope_h.is_finite() { self.dock_scope_h.clamp(120.0, 2000.0) } else { 360.0 };
         self
     }
@@ -175,7 +171,7 @@ mod tests {
         // Garbage or partial files: defaults, never a panic.
         std::fs::write(dir.join("prefs.json"), "{\"ui_scale\": 99, \"speed\": -1, \"ambient\": 900}").unwrap();
         let r = Prefs::load_from(&dir);
-        assert!(r.ui_scale == 2.0 && r.speed == 1e-3 && r.dark && r.ambient == 125.0);
+        assert!(r.ui_scale == 2.0 && r.speed == 1e-3 && r.dark, "an old \"ambient\" key is ignored");
         std::fs::write(dir.join("prefs.json"), "not json").unwrap();
         assert_eq!(Prefs::load_from(&dir), Prefs::default());
     }

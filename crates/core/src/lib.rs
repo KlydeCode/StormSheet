@@ -8,7 +8,7 @@ mod parts;
 pub mod rating;
 mod spice;
 pub use parts::{Part, parts};
-pub use rating::{Heatsink, RTH_CS, Rating, heatsink, heatsinks};
+pub use rating::Rating;
 pub use spice::{SpiceModel, parse_spice_models};
 
 pub type Pos = (i32, i32);
@@ -323,9 +323,6 @@ pub struct Component {
     /// Limits checked by the stress evaluation (copied from the part when one is chosen).
     #[serde(default, skip_serializing_if = "Rating::is_empty")]
     pub rating: Rating,
-    /// Heatsink of the `heatsinks()` bank mounted on the part; None = free air.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub heatsink: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -828,7 +825,7 @@ mod tests {
     use super::*;
 
     fn comp(kind: Kind, pos: Pos, rot: u8) -> Component {
-        Component { kind, pos, rot, label: String::new(), part: None, rating: Rating::NONE, heatsink: None }
+        Component { kind, pos, rot, label: String::new(), part: None, rating: Rating::NONE }
     }
 
     #[test]
@@ -912,17 +909,21 @@ mod tests {
         assert_eq!(kinds[4], &Kind::Schottky { is: 1e-8, n: 1.05, rs: 0.0 });
         assert_eq!(kinds[5], &Kind::Electrolytic { farads: 1e-4, esr: 0.1 });
         assert_eq!(kinds[6], &Kind::Fuse { amps: 2.0, slow: false });
-        assert!(c.components.iter().all(|c| c.part.is_none() && c.rating.is_empty() && c.heatsink.is_none()));
+        assert!(c.components.iter().all(|c| c.part.is_none() && c.rating.is_empty()));
+        // Old files that still carry a heatsink field load (unknown fields are ignored) and drop it.
+        let old_hs = r#"{"components":[{"kind":{"Resistor":{"ohms":1.0}},"pos":[0,0],"rot":0,"label":"R1","heatsink":"Fischer SK 104 50,8"}],"wires":[]}"#;
+        let c_hs: Circuit = serde_json::from_str(old_hs).unwrap();
+        assert_eq!(c_hs.components.len(), 1);
+        assert!(!serde_json::to_string(&c_hs).unwrap().contains("heatsink"));
         let mut c2 = c.clone();
         c2.components[0].part = Some("1N4148".into());
         let s = serde_json::to_string(&c2).unwrap();
         assert!(s.contains(r#""part":"1N4148""#) && s.matches("part").count() == 1, "None is not written");
         assert_eq!(serde_json::from_str::<Circuit>(&s).unwrap(), c2);
-        // Rating and heatsink round-trip, and only what is set is written.
-        c2.components[1].rating = Rating { vmax: Some(45.0), ..rating::TO92 };
-        c2.components[3].heatsink = Some("Fischer SK 104 50,8".into());
+        // Rating round-trips, and only what is set is written.
+        c2.components[1].rating = Rating { vmax: Some(45.0), ..Rating::NONE };
         let s = serde_json::to_string(&c2).unwrap();
-        assert!(s.matches("rating").count() == 1 && s.matches("heatsink").count() == 1 && !s.contains("imax"));
+        assert!(s.matches("rating").count() == 1 && !s.contains("imax"));
         assert_eq!(serde_json::from_str::<Circuit>(&s).unwrap(), c2);
     }
 

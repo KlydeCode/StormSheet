@@ -11,7 +11,7 @@ use crate::scope::{ScopeView, Trace, fmt_si};
 use crate::theme::{self, palette};
 use circuit::{Circuit, Kind, Waveform};
 use egui::{Align2, Key, Modifiers, PointerButton, RichText, vec2};
-use sim::stress::{Stress, StressKind};
+use sim::stress::Stress;
 use sim::{SimError, Simulator};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -268,9 +268,7 @@ impl App {
         match Simulator::new(&self.editor.circuit) {
             Ok(mut s) => {
                 s.set_reltol(self.prefs.precision.reltol());
-                let mut st = Stress::new(&self.editor.circuit);
-                st.set_ambient(self.prefs.ambient);
-                self.editor.stress = Some(st);
+                self.editor.stress = Some(Stress::new(&self.editor.circuit));
                 self.sim = Some(s);
                 self.error = None;
             }
@@ -284,21 +282,6 @@ impl App {
     #[cfg(test)]
     pub(crate) fn add_probe_for_shot(&mut self, label: &str) {
         self.add_probe(label);
-    }
-
-    /// Screenshots: run the started simulation for `sim_secs`, then let the junctions settle for
-    /// `thermal_secs` on the last electrical state (a few frames would only heat them by a fraction of a degree).
-    #[cfg(test)]
-    pub(crate) fn heat_for_shot(&mut self, sim_secs: f64, thermal_secs: usize) {
-        let (Some(sim), Some(st)) = (self.sim.as_mut(), self.editor.stress.as_mut()) else { panic!("simulation not started") };
-        let h = 1e-4;
-        for _ in 0..(sim_secs / h) as usize {
-            sim.step(h).unwrap();
-            st.update(sim, &self.editor.circuit, h);
-        }
-        for _ in 0..thermal_secs {
-            st.update(sim, &self.editor.circuit, 1.0);
-        }
     }
 
     #[cfg(test)]
@@ -391,13 +374,8 @@ impl App {
     }
 
     fn advance(&mut self, real_dt: f64) {
-        if let Some(st) = &mut self.editor.stress {
-            st.set_ambient(self.prefs.ambient); // no-op unless the preference changed
-        }
         let Some(sim) = self.sim.as_mut().filter(|_| self.running) else { return };
-        // shortcut: below 1 s/s the stress filters run in real time, so a junction heats in seconds
-        // instead of hours at 1 ms/s; AC power averages then follow the waveform at slow speeds.
-        // Upgrade: separate electrical and thermal time steps in `Stress::update`.
+        // shortcut: below 1 s/s the stress filters run in real time; AC power averages then follow the waveform at slow speeds.
         let stress_k = 1.0 / self.speed.min(1.0);
         let comps = &self.editor.circuit.components;
         let budget = self.speed * real_dt;
@@ -456,7 +434,7 @@ impl App {
         }
     }
 
-    /// Overstress (errors) and hot junctions (warnings) of the last step, for the bottom list.
+    /// Overstress (errors) of the last step, for the bottom list.
     fn refresh_stress(&mut self) {
         self.stress_issues.clear();
         let Some(st) = &self.editor.stress else { return };
@@ -465,12 +443,6 @@ impl App {
         let issues = st.issues();
         for x in &issues {
             self.stress_issues.push(ErcIssue { severity: Severity::Error, message_fr: format!("{} : {}", name(x.comp), crate::editor::issue_text(x)), component: Some(x.comp) });
-        }
-        for (i, c) in comps.iter().enumerate() {
-            let (Some(tj), Some(max)) = (st.tj(i), c.rating.tj_max) else { continue };
-            if tj > max - crate::editor::TJ_MARGIN && !issues.iter().any(|x| x.comp == i && x.what == StressKind::OverTemp) {
-                self.stress_issues.push(ErcIssue { severity: Severity::Warning, message_fr: format!("{} : jonction chaude, Tj {tj:.0} °C (max {max:.0} °C)", name(i)), component: Some(i) });
-            }
         }
     }
 
@@ -953,10 +925,6 @@ impl App {
                         });
                         r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Pas maximal"));
                         ui.end_row();
-                        row(ui, "Température ambiante");
-                        let a = self.prefs.ambient;
-                        ui.add(egui::Slider::new(&mut self.prefs.ambient, -40.0..=125.0).step_by(1.0).show_value(false).text(format!("{a:.0} °C")));
-                        ui.end_row();
                         row(ui, "Précision");
                         ui.horizontal(|ui| {
                             for (p, n, tip) in [(Precision::Rapide, "Rapide", "Tolérance relative 0,1 % : plus fluide sur les gros schémas"), (Precision::Normal, "Normale", "Tolérance relative 0,01 % (par défaut)"), (Precision::Precis, "Précise", "Tolérance relative 0,001 % : plus lent")] {
@@ -966,7 +934,7 @@ impl App {
                         ui.end_row();
                     });
                     ui.add_space(8.0);
-                    ui.label(RichText::new("La vitesse par défaut s'applique aux nouveaux schémas (la barre de simulation la change pour le schéma ouvert). Le pas maximal limite la durée simulée entre deux échantillons des oscilloscopes. La précision s'applique à la prochaine réinitialisation de la simulation. La température ambiante sert au calcul de la température de jonction des composants.").small().weak());
+                    ui.label(RichText::new("La vitesse par défaut s'applique aux nouveaux schémas (la barre de simulation la change pour le schéma ouvert). Le pas maximal limite la durée simulée entre deux échantillons des oscilloscopes. La précision s'applique à la prochaine réinitialisation de la simulation.").small().weak());
                 }
                 PrefTab::Keys => {
                     egui::ScrollArea::vertical().max_height(360.0).show(ui, Self::shortcut_grid);

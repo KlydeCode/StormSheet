@@ -3,6 +3,8 @@ mod app;
 mod file;
 mod prefs;
 mod editor;
+#[cfg(test)]
+mod icon_assets;
 mod icons;
 mod erc;
 mod overlay;
@@ -13,7 +15,10 @@ mod theme;
 fn main() -> eframe::Result<()> {
     eframe::run_native(
         "StormSheet",
-        eframe::NativeOptions::default(),
+        eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default().with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png")).expect("assets/icon.png")),
+            ..Default::default()
+        },
         Box::new(|_cc| {
             let mut app = app::App::new();
             // `stormsheet.exe file.storm` (double-click on a .storm file once associated).

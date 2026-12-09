@@ -14,5 +14,9 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.156"
 sim = { version = "0.1.0", path = "../sim", package = "stormsheet-sim" }
 
+[build-dependencies]
+embed-resource = "3"
+
 [dev-dependencies]
+png = "0.18"
 egui_kittest = { version = "0.38.0", features = ["wgpu", "snapshot", "eframe"] }

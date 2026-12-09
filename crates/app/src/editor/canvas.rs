@@ -184,22 +184,6 @@ fn follow_wires(orig: &Circuit, comps: &[Component], sel_c: &BTreeSet<usize>, se
     (res, sel)
 }
 
-fn lerp_color(a: egui::Color32, b: egui::Color32, t: f32) -> egui::Color32 {
-    let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
-    egui::Color32::from_rgb(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
-}
-
-/// Small finned heatsink above the top-right of the part's screen box `r`.
-fn heatsink_mark(p: &egui::Painter, r: Rect, s: f32, col: egui::Color32) {
-    let st = Stroke::new((s * 0.08).max(1.2), col);
-    let (x0, x1, y) = (r.center().x + s * 0.4, r.right(), r.top() - s * 0.15);
-    p.line_segment([Pos2::new(x0, y), Pos2::new(x1, y)], st);
-    for k in 0..4 {
-        let x = x0 + (x1 - x0) * (k as f32 + 0.5) / 4.0;
-        p.line_segment([Pos2::new(x, y), Pos2::new(x, y - s * 0.6)], st);
-    }
-}
-
 /// Component bounding box in grid units.
 fn comp_rect(c: &Component) -> Rect {
     let (lo, hi) = symbols::bbox(&c.kind, c.rot);
@@ -587,7 +571,7 @@ impl Editor {
                     self.remember_part(&kind);
                     let is_net = matches!(kind, Kind::NetLabel { .. });
                     let label = if is_net { String::new() } else { next_label_in(self.circuit.components.iter().map(|c| c.label.as_str()), kind.prefix()) };
-                    self.circuit.components.push(Component { kind, pos: snap(g), rot: self.ghost_rot, label, part: None, rating: Default::default(), heatsink: None });
+                    self.circuit.components.push(Component { kind, pos: snap(g), rot: self.ghost_rot, label, part: None, rating: Default::default() });
                     self.topo();
                     if is_net {
                         // Ask the name right away; Enter keeps/changes it, Échap keeps the default.
@@ -797,17 +781,7 @@ impl Editor {
             let at = view.to_screen(c.pos);
             let cr = comp_rect(c);
             let sr = Rect::from_min_max(o + cr.min.to_vec2() * s, o + cr.max.to_vec2() * s);
-            // Hot junction: orange tint from Tj max - 50 °C, red at Tj max.
-            if let (Some(tj), Some(max)) = (self.stress.as_ref().and_then(|st| st.tj(i)), c.rating.tj_max) {
-                let t = ((tj - (max - 2.0 * super::TJ_MARGIN)) / (2.0 * super::TJ_MARGIN)).clamp(0.0, 1.0) as f32;
-                if t > 0.0 {
-                    p.rect_filled(sr.expand(3.0), 4.0, lerp_color(pal.warning, pal.error, t).gamma_multiply(0.2 + 0.25 * t));
-                }
-            }
             symbols::draw(p, &c.kind, at, c.rot, s, col);
-            if c.heatsink.is_some() {
-                heatsink_mark(p, sr, s, col);
-            }
             if issues.iter().any(|x| x.comp == i) {
                 p.rect_stroke(sr.expand(4.0), 5.0, Stroke::new(6.0, pal.error.gamma_multiply(0.3)), egui::StrokeKind::Outside);
                 p.rect_stroke(sr.expand(4.0), 5.0, Stroke::new(1.5, pal.error), egui::StrokeKind::Outside);
@@ -941,7 +915,7 @@ mod tests {
 
     #[test]
     fn drag_bends_stretches_and_moves_inner_wires_rigidly() {
-        let r = |x| Component { kind: Kind::Resistor { ohms: 1.0 }, pos: (x, 0), rot: 0, label: String::new(), part: None, rating: Default::default(), heatsink: None };
+        let r = |x| Component { kind: Kind::Resistor { ohms: 1.0 }, pos: (x, 0), rot: 0, label: String::new(), part: None, rating: Default::default() };
         let (p0, p1) = (r(0).pins()[0], r(0).pins()[1]);
         // R0 at the origin, a wire from its right pin to (10, y), plus a dangling wire elsewhere.
         let orig = Circuit { components: vec![r(0)], wires: vec![Wire { a: p1, b: (10, p1.1) }, Wire { a: (20, 20), b: (20, 25) }] };
