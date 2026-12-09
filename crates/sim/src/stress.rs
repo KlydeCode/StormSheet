@@ -127,7 +127,7 @@ impl Stress {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::ckt;
+    use crate::testutil::ckt;
     use circuit::{Rating, Waveform};
 
     fn dc(v: f64) -> Kind {
