@@ -230,7 +230,7 @@ pub(super) struct Entry {
 /// Real-part categories, in `parts()` order, then "Mes modèles".
 fn real_cats() -> Vec<&'static str> {
     let mut v: Vec<&'static str> = vec![];
-    for p in circuit::parts() {
+    for p in library::parts() {
         if !v.contains(&p.category) {
             v.push(p.category);
         }
@@ -261,7 +261,7 @@ pub(super) fn entries(models: &[UsedPart]) -> Vec<Entry> {
     }
     let cats = real_cats();
     let real = |c: &str| GROUPS.len() + cats.iter().position(|x| *x == c).unwrap_or(cats.len() - 1);
-    v.extend(circuit::parts().iter().map(|p| Entry {
+    v.extend(library::parts().iter().map(|p| Entry {
         kind: p.kind.clone(),
         part: Some(p.name.into()),
         group: real(p.category),
@@ -680,7 +680,7 @@ mod tests {
 
     #[test]
     fn empty_query_lists_everything() {
-        let n = Kind::catalog().iter().filter(|k| !matches!(k, Kind::Connector { .. })).count() + 12 + 5 + circuit::parts().len();
+        let n = Kind::catalog().iter().filter(|k| !matches!(k, Kind::Connector { .. })).count() + 12 + 5 + library::parts().len();
         assert_eq!(filter("", &[]).len(), n);
     }
 
@@ -717,7 +717,7 @@ mod tests {
     fn real_parts_by_reference_and_french_words() {
         let v = filter("1N4007", &[]);
         assert_eq!(v[0].part.as_deref(), Some("1N4007"));
-        assert_eq!(v[0].kind, circuit::parts().iter().find(|p| p.name == "1N4007").unwrap().kind);
+        assert_eq!(v[0].kind, library::parts().iter().find(|p| p.name == "1N4007").unwrap().kind);
         assert_eq!(first("bc547"), "BC547");
         assert!(filter("redressement", &[]).iter().any(|e| e.title == "1N4007"));
         assert!(filter("régulateur 5 V", &[]).iter().any(|e| e.title == "LM7805"));
@@ -745,7 +745,7 @@ mod tests {
         assert_eq!(first("7805"), "LM7805");
         assert_eq!(first("3055"), "TIP3055");
         let to220 = filter("TO-220", &[]);
-        let n = circuit::parts().iter().filter(|p| p.package.starts_with("TO-220")).count();
+        let n = library::parts().iter().filter(|p| p.package.starts_with("TO-220")).count();
         assert!(n >= 30 && to220.iter().take(n).all(|e| e.package.starts_with("TO-220")), "{n}");
         assert!(filter("DO-41", &[]).iter().take(5).all(|e| e.package == "DO-41"));
         assert!(filter("zener 12", &[]).iter().any(|e| e.title == "BZX55C12"));

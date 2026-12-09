@@ -825,7 +825,7 @@ impl App {
                 ui.add_space(6.0);
                 ui.label("Simulateur de circuits électroniques en temps réel : schéma, simulation transitoire, oscilloscopes et contrôle des règles électriques.");
                 ui.add_space(6.0);
-                ui.label(RichText::new(format!("{} types de composants · {} références réelles · import de modèles SPICE", Kind::catalog().len(), circuit::parts().len())).small().weak());
+                ui.label(RichText::new(format!("{} types de composants · {} références réelles · import de modèles SPICE", Kind::catalog().len(), library::parts().len())).small().weak());
                 ui.label(RichText::new("Interface egui / eframe · icônes Phosphor").small().weak());
             });
         });
@@ -1781,7 +1781,7 @@ mod tests {
         // Every real reference of these examples carries the parameters of that part.
         for n in 21..25 {
             for c in load(n).components.iter().filter(|c| c.part.is_some()) {
-                let p = circuit::parts().iter().find(|p| Some(p.name) == c.part.as_deref()).unwrap_or_else(|| panic!("{:?}", c.part));
+                let p = library::parts().iter().find(|p| Some(p.name) == c.part.as_deref()).unwrap_or_else(|| panic!("{:?}", c.part));
                 assert_eq!(p.kind, c.kind, "{}", p.name);
             }
         }

@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-circuit = { version = "0.1.0", path = "../core", package = "stormsheet-core" }
+circuit = { version = "0.1.0", path = "../model", package = "stormsheet-model" }
 
 [dev-dependencies]
+library = { version = "0.1.0", path = "../library", package = "stormsheet-library" }
 serde_json = "1.0.156"

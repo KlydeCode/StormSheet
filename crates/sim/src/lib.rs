@@ -3253,7 +3253,8 @@ mod user_repro {
 #[cfg(test)]
 mod round7 {
     use super::*;
-    use circuit::{ConnStyle, parse_spice_models, parts};
+    use circuit::ConnStyle;
+    use library::{parse_spice_models, parts};
     use tests::ckt;
 
     fn dc(v: f64) -> Kind {
@@ -3609,7 +3610,7 @@ mod round7 {
 #[cfg(test)]
 mod accuracy {
     use super::*;
-    use circuit::parts;
+    use library::parts;
     use std::f64::consts::{LN_2, PI, TAU};
     use tests::ckt;
 
@@ -4102,7 +4103,7 @@ mod accuracy {
 #[cfg(test)]
 mod round8 {
     use super::*;
-    use circuit::parts;
+    use library::parts;
     use tests::ckt;
 
     fn dc(v: f64) -> Kind {

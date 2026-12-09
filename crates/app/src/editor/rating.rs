@@ -8,7 +8,7 @@ use sim::stress::{Stress, StressIssue, StressKind};
 
 /// Rating of the built-in part `name` (imported models carry none).
 pub fn part_rating(name: &str) -> Rating {
-    circuit::parts().iter().find(|p| p.name == name).map_or(Rating::NONE, |p| p.rating)
+    library::parts().iter().find(|p| p.name == name).map_or(Rating::NONE, |p| p.rating)
 }
 
 /// A real part was (re)chosen: take its limits.

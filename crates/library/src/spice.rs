@@ -1,6 +1,6 @@
 //! Import of SPICE `.model` cards (the `.lib` / `.mod` files manufacturers publish) as parts.
 
-use crate::{Kind, VT};
+use model::{Kind, VT};
 
 /// One `.model` card turned into a part.
 #[derive(Clone, Debug, PartialEq)]

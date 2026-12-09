@@ -156,7 +156,7 @@ fn gate_name(g: Gate) -> &'static str {
 /// Real parts (built-in, then imported `models`) of the same variant as `k`: (reference, parameters).
 pub fn same_kind_parts(k: &Kind, models: &[UsedPart]) -> Vec<(String, Kind)> {
     let same = |x: &Kind| std::mem::discriminant(x) == std::mem::discriminant(k);
-    let builtin = circuit::parts().iter().filter(|p| same(&p.kind)).map(|p| (p.name.to_string(), p.kind.clone()));
+    let builtin = library::parts().iter().filter(|p| same(&p.kind)).map(|p| (p.name.to_string(), p.kind.clone()));
     builtin.chain(models.iter().filter(|m| same(&m.kind)).map(|m| (m.name.clone(), m.kind.clone()))).collect()
 }
 

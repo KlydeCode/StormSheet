@@ -1,12 +1,36 @@
 # StormSheet architecture
 
-Real-time circuit simulator with a schematic editor (Rust, egui 0.38). Three crates:
+Real-time circuit simulator with a schematic editor (Rust, egui 0.38). Crates:
 
 | Crate | Path | Role |
 |---|---|---|
-| `stormsheet-core` (`circuit`) | `crates/core` | Document model: `Circuit { components, wires }`, `Kind` (every part and its parameters), pins on an integer grid, `Circuit::netlist()` (union-find over pins and wire ends, T-junctions, net labels, ground = node 0). Shared helpers `on_segment`, `uf_find`. Serde JSON = file format (`examples/*.json`). |
-| `stormsheet-sim` (`sim`) | `crates/sim` | Transient simulator. Modified nodal analysis, companion models (trapezoidal, backward Euler on the first step after a change), Newton-Raphson with junction limiting, step cutting on failure, gain continuation for op-amps, event logic for gates/flip-flops/555/relays. |
-| `stormsheet` | `crates/app` | eframe/egui app: editor, live overlay, scopes, ERC. |
+| `stormsheet-model` (`circuit` in dependents) | `crates/model` | Document model. `geometry` (`Pos`, `rotate`, `on_segment`), `kind` (`Kind`: every part and its parameters, pins, names, keywords, catalogue), `circuit` (`Circuit { components, wires }`, serde JSON = file format, `examples/*.json`), `rating` (`Rating`), `netlist` (`Circuit::netlist()` → `Netlist`). |
+| `stormsheet-library` (`library`) | `crates/library` | Built-in bank of real parts (`parts()`, `Part`) and SPICE `.model` import (`parse_spice_models`, `SpiceModel`). Depends on model. |
+| `stormsheet-sim` (`sim`) | `crates/sim` | Transient simulator. Modified nodal analysis, companion models (trapezoidal, backward Euler on the first step after a change), Newton-Raphson with junction limiting, step cutting on failure, gain continuation for op-amps, event logic for gates/flip-flops/555/relays. Consumes `Netlist`. |
+| `stormsheet` | `crates/app` | eframe/egui app: editor, live overlay, scopes, ERC (consumes `Netlist`). |
+
+### Netlist (`model::netlist`), the boundary between schematic and everything downstream
+
+`Circuit::netlist()` unions pins and wire ends (T-junctions, net labels by name, "GND"/"0" labels
+join ground) and numbers nets, node 0 = ground. `Netlist` gives: `node_count`; `pin_nodes[comp][pin]`
+(component → its pins' nets); `net_pins[net]` (net → its (component, pin) list); `names[net]`
+(optional: "GND", first net label, else a DC rail such as "+5V"); `wire_nodes`; `has_ground`.
+Union-find helper `uf_find` is shared (sim isolation islands, ERC cycles, overlay wire graph).
+
+### Target layout (restructure in progress)
+
+```
+crates/
+  model/        data + netlist (done)
+  library/      part bank + SPICE import (done)
+  sim/          engine/ (MNA, Newton, stepping) + devices/ (per-part stamps)
+  schematic/    editor canvas, symbols, chooser (out of app)
+  scope/        scope views and measures (out of app)
+  app/          shell: windows, panels, files, ERC glue
+  footprints/   (future) package footprints for library parts
+  pcb/          (future) board model: placement + routing, built from model::Netlist
+  pcb-editor/   (future) PCB UI, Proteus-style, consumes model::netlist + footprints
+```
 
 ## Data flow
 

@@ -4,7 +4,8 @@ version = "1.0.0"
 edition = "2024"
 
 [dependencies]
-circuit = { version = "0.1.0", path = "../core", package = "stormsheet-core" }
+circuit = { version = "0.1.0", path = "../model", package = "stormsheet-model" }
+library = { version = "0.1.0", path = "../library", package = "stormsheet-library" }
 eframe = "0.38.0"
 egui = "0.38.0"
 egui-phosphor = "0.15.0"

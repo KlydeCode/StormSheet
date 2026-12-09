@@ -6,7 +6,7 @@
 //! voltages given in V~ (mains parts: fuses, X2 capacitors, varistors) are stored as peak (×√2);
 //! `imax` is the continuous (average) current, `pmax` the dissipation or rated power.
 
-use crate::{Kind, Rating, VT};
+use model::{Kind, Rating, VT};
 use std::borrow::Cow;
 use std::sync::OnceLock;
 

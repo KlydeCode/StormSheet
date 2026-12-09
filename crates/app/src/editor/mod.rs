@@ -77,7 +77,7 @@ pub struct Editor {
 /// Result of "Importer des modèles SPICE…", shown in a window.
 struct ImportReport {
     file: String,
-    results: Vec<Result<circuit::SpiceModel, String>>,
+    results: Vec<Result<library::SpiceModel, String>>,
     /// models.json could not be written.
     save_error: Option<String>,
 }
@@ -199,7 +199,7 @@ impl Editor {
 
     /// Add parts used by an opened file that are neither built in nor imported (session only).
     pub fn adopt_parts(&mut self, used: &[UsedPart]) {
-        let known = |n: &str| circuit::parts().iter().any(|p| p.name == n) || self.models.iter().any(|m| m.name == n);
+        let known = |n: &str| library::parts().iter().any(|p| p.name == n) || self.models.iter().any(|m| m.name == n);
         let new: Vec<UsedPart> = used.iter().filter(|u| !known(&u.name)).cloned().collect();
         if !new.is_empty() {
             Arc::make_mut(&mut self.models).extend(new);
@@ -217,7 +217,7 @@ impl Editor {
 
     /// Parses `text` and adds its models (same name: replaced), then saves models.json (`save`).
     pub(crate) fn import_text(&mut self, file: &str, text: &str, save: bool) {
-        let results = circuit::parse_spice_models(text);
+        let results = library::parse_spice_models(text);
         self.add_models(&results);
         let save_error = match models_path().filter(|_| save) {
             None if !save => None,
@@ -227,7 +227,7 @@ impl Editor {
         self.import_report = Some(ImportReport { file: file.into(), results, save_error });
     }
 
-    fn add_models(&mut self, results: &[Result<circuit::SpiceModel, String>]) {
+    fn add_models(&mut self, results: &[Result<library::SpiceModel, String>]) {
         let models = Arc::make_mut(&mut self.models);
         for m in results.iter().flatten() {
             models.retain(|x| x.name != m.name);
@@ -758,7 +758,7 @@ mod tests {
     #[test]
     fn real_parts_are_tagged_when_placed_and_models_imported() {
         let mut e = Editor::default();
-        let k = circuit::parts().iter().find(|p| p.name == "1N4007").unwrap().kind.clone();
+        let k = library::parts().iter().find(|p| p.name == "1N4007").unwrap().kind.clone();
         e.start_place(k.clone());
         e.place_part = Some("1N4007".into());
         let placing = e.place_target();
@@ -770,7 +770,7 @@ mod tests {
         assert!(e.place_target().is_none());
         // Import: models added, same name replaced, errors kept for the report only.
         e.models = Arc::new(vec![]);
-        e.add_models(&circuit::parse_spice_models(".model DX D(IS=1n)
+        e.add_models(&library::parse_spice_models(".model DX D(IS=1n)
 .model DX D(IS=2n N=2)
 .model Q1 NPN(BF=50)
 .model S SW(Ron=1)

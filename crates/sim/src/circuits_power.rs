@@ -5,7 +5,7 @@
 //! independent of them. Switching waveforms are measured with calls of T/100 or T/200 after the
 //! circuit has been brought to steady state at the UI step under test.
 use super::*;
-use circuit::parts;
+use library::parts;
 use std::f64::consts::{LN_2, TAU};
 use tests::ckt;
 
