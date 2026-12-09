@@ -1528,7 +1528,9 @@ impl Simulator {
             let (r, trap) = self.error(h);
             // Optimal step ratio for an error growing as h^(order+1): r^(-1/3) trapezoidal, r^(-1/2) first order.
             let ratio = |r: f64| 0.9 / if trap { r.cbrt() } else { r.sqrt() };
-            if r > 1.0 && h > hmin {
+            // hmin·(1 + 1e-6): a step resized to hmin lands a rounding hair above it; rejecting it
+            // again recomputed the same step forever (step() never returned, the app froze).
+            if r > 1.0 && h > hmin * (1.0 + 1e-6) {
                 self.restore();
                 self.x.copy_from_slice(&self.xs);
                 self.h_lte = h * ratio(r).clamp(0.1, 0.9);

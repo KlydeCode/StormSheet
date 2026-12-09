@@ -959,6 +959,18 @@ fn edges_close_together_inside_micro_steps() {
 /// Wall time of `SS_N` random converters (default 400) from `SS_FROM`. Open item: case 247 (N buck,
 /// IRLZ44N, UF4007, 50 kHz, 10 µH, 1 µF, 10 kΩ, 3.3 V, dt 3.3e-5) never ends: at 0.49 ms the step
 /// sits at `hmin` and is rejected forever (see the delivery notes). Ignored: minutes long.
+/// Fuzz case 247 (N buck, IRLZ44N, UF4007, 50 kHz, 10 µH, 1 µF, 10 kΩ, 3.3 V, call dt 3.3e-5):
+/// step() looped forever at t = 0.49 ms, re-rejecting a step a rounding hair above hmin.
+#[test]
+fn step_at_hmin_terminates() {
+    let (name, c, dt) = random_converters(248).swap_remove(247);
+    let (mut s, t0) = (Simulator::new(&c).unwrap(), std::time::Instant::now());
+    while s.time() < 1e-3 * (1.0 - 1e-12) {
+        s.step(dt.min(1e-3 - s.time())).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert!(t0.elapsed().as_secs_f64() < 20.0, "{name}: stuck at {} s", s.time());
+    }
+}
+
 #[test]
 #[ignore]
 fn explore_fuzz_timing() {
