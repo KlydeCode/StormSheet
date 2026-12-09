@@ -1,0 +1,8 @@
+[package]
+name = "stormsheet-ui-common"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+egui = { version = "0.38.0", features = ["default_fonts"] } # icons::install builds on the default fonts
+egui-phosphor = "0.15.0"

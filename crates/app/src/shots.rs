@@ -4,6 +4,7 @@
 #![cfg(test)]
 
 use crate::app::{App, EXAMPLES};
+use circuit::{Circuit, Kind};
 use egui_kittest::Harness;
 
 /// Render `app` after `frames` frames (simulation advances while running) and save the PNG.
@@ -247,5 +248,62 @@ fn idle_ui_settles() {
         let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).build_eframe(|_cc| app);
         let steps = h.try_run().unwrap_or_else(|e| panic!("UI never settles while idle: {e:?}"));
         assert!(steps < 10, "{steps} frames to settle");
+    }
+}
+
+/// The real app, with a probe in the scope tab (moved from the scope crate's `scope_shots`).
+#[test]
+#[ignore]
+fn shots_scope_in_app() {
+    let mut app = with_example(0);
+    app.add_probe_for_shot("R1");
+    app.start();
+    shoot("scope_in_app", app, (1600.0, 900.0), 30);
+}
+
+fn part(kind: Kind, pos: circuit::Pos, rot: u8) -> circuit::Component {
+    circuit::Component { kind, pos, rot, label: String::new(), part: None, rating: Default::default() }
+}
+fn rail(wave: circuit::Waveform, vpp: f64, offset: f64) -> Kind {
+    Kind::Rail { wave, vpp, offset, freq: 1000.0, duty: 0.5, phase_deg: 0.0 }
+}
+
+/// (Moved from schematic::overlay.) Bridge rectifier and relay examples running, dark and light, plus energized relays of each
+/// kind in all 4 rotations: target/shots/paths_*.png. Run with --ignored.
+#[test]
+#[ignore]
+fn shots_paths() {
+    use crate::shots::{shoot, with_example};
+    for (name, ex) in [("bridge", 9), ("relay", 11)] {
+        for (tag, dark) in [("dark", true), ("light", false)] {
+            let mut app = with_example(ex).with_dark(dark).without_bottom_panel();
+            app.start();
+            shoot(&format!("paths_{name}_{tag}"), app, (1600.0, 900.0), 40);
+        }
+    }
+    // One row per relay kind, one column per rotation; coils on a 12 V rail, COM on 5 V, contacts unloaded.
+    let mut c = Circuit::default();
+    let relays = [Kind::Relay { coil_ohms: 400.0, pull_in: 3.5 }, Kind::RelaySpdt { coil_ohms: 400.0, pull_in: 3.5 }, Kind::RelayDpdt { coil_ohms: 400.0, pull_in: 3.5, latching: false }];
+    for (r, k) in relays.iter().enumerate() {
+        for rot in 0..4u8 {
+            let comp = part(k.clone(), (-24 + 14 * rot as i32, -14 + 14 * r as i32), rot);
+            let pins = comp.pins();
+            c.components.push(comp);
+            for (pi, &pp) in pins.iter().enumerate() {
+                let nk = match pi {
+                    0 => rail(circuit::Waveform::Dc, 0.0, 12.0),
+                    1 => Kind::Ground,
+                    2 | 5 => rail(circuit::Waveform::Dc, 0.0, 5.0),
+                    _ => continue,
+                };
+                c.components.push(part(nk, pp, 0));
+            }
+        }
+    }
+    for (tag, dark) in [("dark", true), ("light", false)] {
+        let mut app = App::default().with_dark(dark).without_bottom_panel();
+        app.editor.load(c.clone());
+        app.start();
+        shoot(&format!("paths_relays_{tag}"), app, (1600.0, 1000.0), 40);
     }
 }

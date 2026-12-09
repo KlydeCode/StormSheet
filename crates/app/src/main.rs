@@ -2,15 +2,13 @@
 mod app;
 mod file;
 mod prefs;
-mod editor;
 #[cfg(test)]
 mod icon_assets;
-mod icons;
-mod erc;
-mod overlay;
-mod scope;
 mod shots;
-mod theme;
+
+// The UI lives in its own crates; these names keep `crate::editor::…` etc. working in the shell.
+use schematic::{editor, erc, overlay};
+use ui_common::{icons, theme};
 
 fn main() -> eframe::Result<()> {
     eframe::run_native(

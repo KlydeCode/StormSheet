@@ -3290,17 +3290,18 @@ version = "1.0.0"
 dependencies = [
  "eframe",
  "egui",
- "egui-phosphor",
  "egui_kittest",
  "embed-resource",
  "png",
  "rfd",
- "rustfft",
  "serde",
  "serde_json",
  "stormsheet-library",
  "stormsheet-model",
+ "stormsheet-schematic",
+ "stormsheet-scope",
  "stormsheet-sim",
+ "stormsheet-ui-common",
 ]
 
 [[package]]
@@ -3319,12 +3320,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "stormsheet-schematic"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "rfd",
+ "serde",
+ "serde_json",
+ "stormsheet-library",
+ "stormsheet-model",
+ "stormsheet-sim",
+ "stormsheet-ui-common",
+]
+
+[[package]]
+name = "stormsheet-scope"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "rustfft",
+ "stormsheet-ui-common",
+]
+
+[[package]]
 name = "stormsheet-sim"
 version = "0.1.0"
 dependencies = [
  "serde_json",
  "stormsheet-library",
  "stormsheet-model",
+]
+
+[[package]]
+name = "stormsheet-ui-common"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "egui-phosphor",
 ]
 
 [[package]]

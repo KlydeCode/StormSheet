@@ -1,7 +1,8 @@
 //! The `.storm` document: versioned JSON { format, version, circuit, scopes, view, parts }.
 //! Plain `Circuit` JSON (examples/*.json, files of earlier versions) opens as version 0.
-use circuit::{Circuit, Kind};
+use circuit::Circuit;
 use serde::{Deserialize, Serialize};
+pub use schematic::editor::{UsedPart, View};
 
 pub const FORMAT: &str = "stormsheet";
 pub const VERSION: u32 = 1;
@@ -13,21 +14,6 @@ pub struct ScopeSettings {
     /// Shown as a floating window instead of a tab of the right dock.
     #[serde(default)]
     pub detached: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct View {
-    /// Pixels per grid unit.
-    pub zoom: f32,
-    /// Screen offset of grid (0, 0) from the canvas' top-left corner.
-    pub pan: [f32; 2],
-}
-
-/// A real part used by the circuit, with its parameters (so imported models travel with the file).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct UsedPart {
-    pub name: String,
-    pub kind: Kind,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

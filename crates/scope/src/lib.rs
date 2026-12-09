@@ -7,8 +7,9 @@ use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke, 
 use rustfft::{FftPlanner, num_complex::Complex};
 use std::collections::VecDeque;
 
-use crate::icons::ph;
-pub use crate::editor::fmt_si;
+use ui_common::icons::ph;
+use ui_common::theme;
+pub use ui_common::si::fmt_si;
 
 const CAP: usize = 1 << 16;
 const NPTS: usize = 2048; // uniform resampling size for measures
@@ -578,7 +579,7 @@ impl ScopeView {
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui, last_t: Option<f64>) {
-        let pal = crate::theme::palette(ui.ctx());
+        let pal = theme::palette(ui.ctx());
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.spacing_mut().button_padding.x = 5.0;
@@ -645,7 +646,7 @@ Reste actif (garde les courbes dans l'écran) jusqu'à ce que vous changiez un r
     #[allow(clippy::too_many_arguments)]
     fn screen(&self, ui: &mut egui::Ui, width: f32, gw: f32, w: &[&Row], left: f64, right: f64, tdiv: f64, spec: Option<&Spectrum>) -> Option<f64> {
         let dark = ui.ctx().theme() == egui::Theme::Dark;
-        let pal = crate::theme::palette(ui.ctx());
+        let pal = theme::palette(ui.ctx());
         let c = scr(dark);
         let vdivs = Self::vdivs();
         let n = self.n();
@@ -1027,7 +1028,7 @@ Reste actif (garde les courbes dans l'écran) jusqu'à ce que vous changiez un r
                     ui.end_row();
                 }
                 if let Some((a, b)) = cur {
-                    ui.label(RichText::new("ΔV (B − A)").color(crate::theme::palette(ui.ctx()).accent)).on_hover_text("Écart de valeur de chaque voie entre les curseurs A et B.");
+                    ui.label(RichText::new("ΔV (B − A)").color(theme::palette(ui.ctx()).accent)).on_hover_text("Écart de valeur de chaque voie entre les curseurs A et B.");
                     for &k in &shown {
                         let v = match (value_in(buf, k, a), value_in(buf, k, b)) {
                             (Some(va), Some(vb)) => fmt_si(vb - va, self.unit(k)),
@@ -1039,7 +1040,7 @@ Reste actif (garde les courbes dans l'écran) jusqu'à ce que vous changiez un r
                 }
             });
         });
-        let accent = crate::theme::palette(ui.ctx()).accent;
+        let accent = theme::palette(ui.ctx()).accent;
         match self.cursors {
             [Some(a), b] => {
                 ui.horizontal_wrapped(|ui| {
@@ -1377,7 +1378,7 @@ mod tests {
         sc
     }
 
-    /// Visual check: `cargo test -p stormsheet scope_shots -- --ignored --nocapture`,
+    /// Visual check: `cargo test -p stormsheet-scope scope_shots -- --ignored --nocapture`,
     /// then LOOK at target/shots/scope_*.png (columns 380 and 600 px, both themes, every view).
     #[test]
     #[ignore]
@@ -1387,7 +1388,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let shot = |name: String, sc: &mut ScopeView, size: (f32, f32), window: bool, dark: bool| {
             let mut h = Harness::builder().with_size(egui::vec2(size.0, size.1)).build_ui(|ui| {
-                crate::theme::apply(ui.ctx(), dark);
+                theme::apply(ui.ctx(), dark);
                 if window {
                     egui::Window::new("Oscilloscope OSC1").show(ui.ctx(), |ui| sc.ui(ui));
                 } else {
@@ -1414,10 +1415,5 @@ mod tests {
             let mut sc = demo();
             shot(format!("window_{tag}"), &mut sc, (1000.0, 900.0), true, dark);
         }
-        // The real app, with a probe in the scope tab (layout owned by the shell task).
-        let mut app = crate::shots::with_example(0);
-        app.add_probe_for_shot("R1");
-        app.start();
-        crate::shots::shoot("scope_in_app", app, (1600.0, 900.0), 30);
     }
 }

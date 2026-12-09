@@ -886,7 +886,7 @@ mod tests {
 
     #[test]
     fn wires_follow_moved_and_rotated_parts_in_every_example() {
-        for (name, json) in crate::app::EXAMPLES {
+        for (name, json) in crate::examples::EXAMPLES {
             let orig: Circuit = serde_json::from_str(json).unwrap();
             let want = canon(&orig);
             // A placement that drops a pin onto a wire or pin it was not touching makes a real new
