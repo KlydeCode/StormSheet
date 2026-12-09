@@ -51,13 +51,20 @@ const DIAC_IH: f64 = 1e-3; // diac turns off below this current
 const REFINE_H: f64 = 1e-5; // step that resolves a diac's pulse (see `attempt`)
 /// Truncation error control: absolute tolerances of the volt, ampere and rad/s states.
 const ATOL: [f64; 3] = [1e-6, 1e-9, 1e-6];
-/// First-order error estimates (backward-Euler steps, first trapezoidal step after a jump) only
-/// reject grossly oversized steps: they may use this many tolerances.
-const K1: f64 = 50.0;
+/// Tolerances allowed to the first-order error estimate h/2·|Δx'| that stands in for the
+/// trapezoidal one on the first step after a jump. It overestimates that step's error on smooth
+/// signals, but under a PWM every half-period is such a step, so it must not exceed one: at 50
+/// (before), a 50 kHz converter stepped in calls of 5 periods took each half-period in one
+/// unchecked step and its output drifted 0.15 %.
+const K1: f64 = 1.0;
 /// Decay time of the signal amplitudes the tolerances are relative to (see `Simulator::scale`).
 const SCALE_HOLD: f64 = 0.1;
 /// A located event lands within this fraction of the step that first saw it.
 const EV_FRAC: f64 = 0.01;
+/// Backward-Euler micro-steps after a discrete change: this fraction of the step (see `discontinuity`).
+const BE_FRAC: f64 = 1e-4;
+/// At most this many extra micro-steps (each twice as long) while the derivatives still move.
+const BE_EXTRA: u8 = 8;
 
 struct Comp {
     kind: Kind,
@@ -224,6 +231,8 @@ pub struct Simulator {
     h_lte: f64,
     /// Length of the backward-Euler micro-steps after a discrete change (0: not chosen yet).
     h_be: f64,
+    /// Extra micro-steps taken since the discrete change (see `settled`).
+    be_n: u8,
     /// Length of the last accepted step.
     h_prev: f64,
     /// Consistent derivative points behind the current time: 0 just after a discrete change,
@@ -410,6 +419,49 @@ fn opto_led() -> (f64, f64) {
     (1e-2 * (-OPTO_VF / vt).exp(), vt)
 }
 
+/// SPICE3 `DEVfetlim`: limits a Newton step of a FET's gate voltage `vnew` (from `vold`, threshold
+/// `vto`), so an iterate cannot jump from "off" to "far on" and back: a square law evaluated there
+/// (k·Vov², hundreds of amperes for a power MOSFET) sends the next iterate further still.
+fn fetlim(vnew: f64, vold: f64, vto: f64) -> f64 {
+    let vtsthi = (2.0 * (vold - vto)).abs() + 2.0;
+    let vtstlo = vtsthi / 2.0 + 2.0;
+    let vtox = vto + 3.5;
+    let delv = vnew - vold;
+    if vold >= vto {
+        if vold >= vtox {
+            if delv <= 0.0 {
+                // Going off.
+                if vnew >= vtox { if -delv > vtstlo { vold - vtstlo } else { vnew } } else { vnew.max(vto + 2.0) }
+            } else if delv >= vtsthi {
+                vold + vtsthi
+            } else {
+                vnew
+            }
+        } else if delv <= 0.0 {
+            vnew.max(vto - 0.5)
+        } else {
+            vnew.min(vto + 4.0)
+        }
+    } else if delv <= 0.0 {
+        if -delv > vtsthi { vold - vtsthi } else { vnew }
+    } else if vnew <= vto + 0.5 {
+        if delv > vtstlo { vold + vtstlo } else { vnew }
+    } else {
+        vto + 0.5
+    }
+}
+
+/// SPICE3 `DEVlimvds`: limits a Newton step of a FET's drain-source voltage.
+fn limvds(vnew: f64, vold: f64) -> f64 {
+    if vold >= 3.5 {
+        if vnew > vold { vnew.min(3.0 * vold + 2.0) } else if vnew < 3.5 { vnew.max(2.0) } else { vnew }
+    } else if vnew > vold {
+        vnew.min(4.0)
+    } else {
+        vnew.max(-0.5)
+    }
+}
+
 fn pnjlim(vnew: f64, vold: f64, vt: f64, vcrit: f64) -> f64 {
     if vnew > vcrit && (vnew - vold).abs() > 2.0 * vt {
         if vold > 0.0 {
@@ -588,6 +640,29 @@ fn nl3(kind: &Kind, v: [f64; 3], vl: &mut [f64], limit: bool, gcap: f64) -> Opti
             // IGBT: the collector only conducts forward, above a diode-like knee.
             let knee = if matches!(kind, Kind::Igbt { .. }) { IGBT_KNEE } else { 0.0 };
             let vt = s * vth;
+            let v0 = v;
+            // Newton limiting of V(GS) and V(DS) as SPICE MOS1 does (in the N-channel frame, the last
+            // limited values kept in vl[1], vl[2]); the channel is linearized at the limited voltages.
+            // The IGBT only gets its gate limited: `limvds` cycles around its collector knee
+            // (4 V → 2 V → 0.26 V → 4 V…). JFETs: their gate junction is limited below.
+            let mut v = v;
+            if limit && !matches!(kind, Kind::NJfet { .. } | Kind::PJfet { .. }) {
+                let (ugs, uds) = (s * (v[1] - v[2]), s * (v[0] - v[2]));
+                let (gs0, ds0) = (vl[1], vl[2]);
+                let (ugs_l, uds_l) = if knee > 0.0 {
+                    (fetlim(ugs, gs0, vt), uds)
+                } else if ds0 >= 0.0 {
+                    let gs = fetlim(ugs, gs0, vt);
+                    (gs, limvds(uds + gs - ugs, ds0))
+                } else {
+                    let gd = fetlim(ugs - uds, gs0 - ds0, vt);
+                    let ds = -limvds(-(ugs - gd), -ds0);
+                    (gd + ds, ds)
+                };
+                (vl[1], vl[2]) = (ugs_l, uds_l);
+                r.limited = (ugs_l - ugs).abs() > 1e-12 || (uds_l - uds).abs() > 1e-12;
+                (v[1], v[0]) = (v[2] + s * ugs_l, v[2] + s * uds_l);
+            }
             // Terminals D, G, S; swap D and S when the channel conducts backwards.
             let (d, g, sr) = if knee > 0.0 || s * (v[0] - v[2]) >= 0.0 { (0, 1, 2) } else { (2, 1, 0) };
             let vgs = s * (v[g] - v[sr]);
@@ -622,21 +697,28 @@ fn nl3(kind: &Kind, v: [f64; 3], vl: &mut [f64], limit: bool, gcap: f64) -> Opti
             for t in [d, sr] {
                 r.ieq[t] = r.i[t] - (0..3).map(|c| r.j[t][c] * v[c]).sum::<f64>();
             }
-            if matches!(kind, Kind::NJfet { .. } | Kind::PJfet { .. }) {
-                // Gate junction to whichever terminal currently acts as source.
-                let (w, l) = lim(s * (v[g] - v[sr]), &mut vl[0], VT, BJT_IS, limit);
-                let (f, gj) = junc(w, BJT_IS, VT, 1.0);
-                r.i[g] += s * f;
-                r.i[sr] -= s * f;
-                r.j[g][g] += gj;
-                r.j[g][sr] -= gj;
-                r.j[sr][g] -= gj;
-                r.j[sr][sr] += gj;
-                let c0 = s * (f - gj * w);
-                r.ieq[g] += c0;
-                r.ieq[sr] -= c0;
-                r.limited = l;
-            }
+            // Junction from anode `a` to cathode `k` (N side: s = 1, the P side is `a`): the JFET's gate
+            // to whichever terminal acts as source; a MOSFET's body diode, source to drain (SPICE level 1
+            // with the bulk tied to the source: its bulk-drain junction, IS = 1e-14 A). Without it an
+            // H-bridge or a synchronous buck in dead time, or a coil's current reversed through the
+            // switch, could only flow through the channel turned on backwards, at about −Vth.
+            let (a, k) = match kind {
+                Kind::NJfet { .. } | Kind::PJfet { .. } => (g, sr),
+                Kind::NMos { .. } | Kind::PMos { .. } => (2, 0),
+                _ => return Some(r),
+            };
+            let (w, l) = lim(s * (v0[a] - v0[k]), &mut vl[0], VT, BJT_IS, limit);
+            let (f, gj) = junc(w, BJT_IS, VT, 1.0);
+            r.i[a] += s * f;
+            r.i[k] -= s * f;
+            r.j[a][a] += gj;
+            r.j[a][k] -= gj;
+            r.j[k][a] -= gj;
+            r.j[k][k] += gj;
+            let c0 = s * (f - gj * w);
+            r.ieq[a] += c0;
+            r.ieq[k] -= c0;
+            r.limited |= l;
         }
         Kind::ShuntRef { vref } => {
             // Pins K, A, REF: sinks K→A what holds REF − A at vref, once V(K−A) is up.
@@ -1260,6 +1342,7 @@ impl Simulator {
             reltol: 1e-4,
             h_lte: f64::INFINITY,
             h_be: 0.0,
+            be_n: 0,
             h_prev: 0.0,
             hist: 0,
             scale: [0.0; 3],
@@ -1357,12 +1440,15 @@ impl Simulator {
             // jump. A call ending on an edge stops at − ε: the jump, and the arcs or impulses it
             // sets off, start the next call instead of being its last sample.
             let (tb, eps) = self.src_idx.iter().map(|&i| next_edge(&self.comps[i].kind, self.time)).fold((f64::INFINITY, 0.0), |a, b| if b.0 < a.0 { b } else { a });
-            if tb - self.time <= 2.0 * eps && self.be == 0 {
+            // Also while the micro-steps of the last jump still run (they restart here): clamped to
+            // land at edge − ε where it already is, the step would be 0 (C/h = ∞, "Matrice
+            // singulière"). A retry after a failed solve keeps its halved step, still across the edge.
+            if tb - self.time <= 2.0 * eps {
                 if left <= 4.0 * eps && left < dt {
                     break;
                 }
                 self.discontinuity();
-                self.h_be = (1e-4 * h).min(left / 2.0).max(2.0 * eps);
+                self.h_be = if forced { hs } else { (BE_FRAC * h).min(left / 2.0) }.max(2.0 * eps);
                 (hs, forced) = (self.h_be, true);
             } else if self.time + hs > tb - eps {
                 (hs, forced) = (tb - eps - self.time, true);
@@ -1404,9 +1490,9 @@ impl Simulator {
         }
         // Micro-steps after a discrete change (see `discontinuity`).
         if self.be > 0 {
-            if self.h_be == 0.0 {
-                self.h_be = (1e-4 * h).max(1e-13 * self.time.abs());
-            }
+            // Also when the micro-steps began in a call that had only a sliver left before the edge
+            // (2ε, 1e-15 s): steps that short barely move a stiff state, so `settled` could not be met.
+            self.h_be = self.h_be.max(BE_FRAC * h).max(1e-13 * self.time.abs());
             if h > self.h_be * (1.0 + 1e-9) {
                 return Ok(Try::Again(Some(self.h_be)));
             }
@@ -1455,7 +1541,13 @@ impl Simulator {
             self.h_lte = if f < 1.0 { h * f } else { self.h_lte.max(h * f) };
         }
         self.time = t1;
-        self.be = self.be.saturating_sub(1);
+        // The trapezoidal rule restarts only from settled derivatives: one more micro-step, twice as
+        // long, while they still move (see `settled`).
+        if be && self.be == 1 && self.hist > 0 && self.be_n < BE_EXTRA && !self.settled(h) {
+            (self.be_n, self.h_be) = (self.be_n + 1, 2.0 * self.h_be);
+        } else {
+            self.be = self.be.saturating_sub(1);
+        }
         self.accept_history(h, jump || be);
         self.stats[0] += 1;
         if std::mem::take(&mut self.blown) {
@@ -1466,12 +1558,33 @@ impl Simulator {
 
     /// A discrete change (event, source edge, parameter edit, fuse): no derivative history across
     /// it, and two backward-Euler micro-steps of 1e-4 of the step (`attempt`): the first takes the
-    /// impulse of a capacitor switched onto a source, the second leaves consistent derivatives, so
-    /// the trapezoidal rule restarts under truncation-error control. (Full-length backward-Euler
+    /// impulse of a capacitor switched onto a source, the second leaves consistent derivatives (more
+    /// while they are not, see `settled`), so the trapezoidal rule restarts under truncation-error control. (Full-length backward-Euler
     /// steps cannot be checked through such an impulse, and unchecked they made a 555 run 0.5 % slow
     /// and a relay's contacts read 3 % late.)
     fn discontinuity(&mut self) {
-        (self.be, self.hist, self.ev_tol, self.h_be) = (2, 0, 0.0, 0.0);
+        (self.be, self.hist, self.ev_tol, self.h_be, self.be_n) = (2, 0, 0.0, 0.0, 0);
+    }
+
+    /// After a backward-Euler micro-step of length `h` (`commit` done, `accept_history` not yet): are
+    /// the derivatives settled, each moving since the last micro-step by under a tenth of itself, or
+    /// at the slope it had over the last one within a tenth (a smooth ramp, e.g. a capacitor's
+    /// current growing from 0 with its charging coil's), or by less than a step of 1/BE_FRAC
+    /// micro-steps can carry within the tolerance? A stiff
+    /// transient started by the discrete change may still be decaying geometrically, e.g. a coil's
+    /// current cut by a MOSFET turning off, forced to zero through GMIN alone (τ = L·GMIN, 1e-15 s for
+    /// 1 mH): two micro-steps leave its voltage at hundreds of volts, and the trapezoidal rule
+    /// restarted from that rings, swinging the drain far below ground.
+    fn settled(&self, h: f64) -> bool {
+        let h_nom = self.h_be / (BE_FRAC * f64::from(1u32 << self.be_n));
+        self.dyn_idx.iter().all(|&i| {
+            let c = &self.comps[i];
+            states(c).iter().zip(&c.lte).all(|(st, &[x0, d0, s0])| {
+                let Some((x1, d1, k)) = *st else { return true };
+                let dd = (d1 - d0).abs();
+                dd <= 0.1 * d0.abs() || ((d1 - d0) / h - s0).abs() <= 0.1 * s0.abs() || h_nom / 2.0 * dd <= self.reltol * self.scale[k].max(x0.abs()).max(x1.abs()) + ATOL[k]
+            })
+        })
     }
 
     /// Index lists: parts with `commit` state, with event logic, sources that vary in time.
@@ -4194,3 +4307,6 @@ mod round8 {
         assert_eq!(s.state(4), 0.0);
     }
 }
+
+#[cfg(test)]
+mod circuits_power;
