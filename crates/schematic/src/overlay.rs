@@ -856,7 +856,7 @@ mod tests {
 
     #[test]
     fn tree_carries_full_current() {
-        let c = Circuit { components: vec![res((0, 0)), res((8, 0))], wires: vec![w((2, 0), (6, 0))] };
+        let c = Circuit { components: vec![res((0, 0)), res((8, 0))], wires: vec![w((2, 0), (6, 0))], ..Default::default() };
         // 1 A flows out of R0 pin 1 into R1 pin 0.
         let (g, f) = flows_kcl(&c, &[(0, 1, -1.0), (1, 0, 1.0)]);
         assert_eq!(f.len(), g.edges.len());
@@ -869,6 +869,7 @@ mod tests {
         let c = Circuit {
             components: vec![res((0, 0)), res((8, 0))],
             wires: vec![w((2, 0), (6, 0)), w((2, 0), (2, 4)), w((2, 4), (6, 4)), w((6, 4), (6, 0))],
+            ..Default::default()
         };
         let (g, f) = flows_kcl(&c, &[(0, 1, -1.0), (1, 0, 1.0)]);
         // Direct (length 4) vs detour (length 12): 3/4 and 1/4 of the current.
@@ -883,6 +884,7 @@ mod tests {
         let c = Circuit {
             components: vec![res((-2, 4)), res((4, -2)), res((4, 10))], // pins (-4,4)(0,4) | (2,-2)(6,-2) | (2,10)(6,10)
             wires: vec![w((0, 4), (8, 4)), w((4, 4), (4, 0)), w((4, 0), (2, 0)), w((2, 0), (2, -2)), w((4, 4), (4, 8)), w((4, 8), (2, 8)), w((2, 8), (2, 10))],
+            ..Default::default()
         };
         // 1 A into the trunk from R0's pin 1; 0.4 A leaves into R1 pin 0 and 0.6 A into R2 pin 0.
         let (_g, _f) = flows_kcl(&c, &[(0, 1, -1.0), (1, 0, 0.4), (2, 0, 0.6)]);
@@ -894,6 +896,7 @@ mod tests {
         let c = Circuit {
             components: vec![res((-2, 4)), res((10, 4)), res((4, -2)), res((4, 10))],
             wires: vec![w((0, 4), (8, 4)), w((4, 0), (4, 8))],
+            ..Default::default()
         };
         let g = Graph::build(&c);
         let cur = [(0, 1, -1.0), (1, 0, 1.0)];
@@ -910,7 +913,7 @@ mod tests {
     fn labels_link_zones_without_wires() {
         // Two nets joined only by same-named labels: current still has a path, KCL holds.
         let lbl = |n: &str, pos| Component { kind: Kind::NetLabel { name: n.into(), dir: Default::default() }, pos, rot: 0, label: String::new(), part: None, rating: Default::default() };
-        let c = Circuit { components: vec![res((0, 0)), res((20, 0)), lbl("A", (2, 0)), lbl("A", (18, 0))], wires: vec![] };
+        let c = Circuit { components: vec![res((0, 0)), res((20, 0)), lbl("A", (2, 0)), lbl("A", (18, 0))], wires: vec![], ..Default::default() };
         let g = Graph::build(&c);
         assert!(g.edges.is_empty());
         // Both labels link to the net's hub; those two hidden links carry the whole 1 A, the others nothing.
@@ -929,7 +932,7 @@ mod tests {
 
     #[test]
     fn crossing_detection() {
-        let one = |ws: Vec<Wire>| crossings(&Circuit { components: vec![], wires: ws });
+        let one = |ws: Vec<Wire>| crossings(&Circuit { components: vec![], wires: ws, ..Default::default() });
         // Plain crossing: the later wire gets the hop.
         assert_eq!(one(vec![w((0, 2), (4, 2)), w((2, 0), (2, 4))]), vec![(1, (2, 2))]);
         assert_eq!(one(vec![w((2, 0), (2, 4)), w((0, 2), (4, 2))]), vec![(1, (2, 2))]);
@@ -938,7 +941,7 @@ mod tests {
         assert!(one(vec![w((0, 2), (2, 2)), w((2, 2), (2, 4))]).is_empty());
         // Parallel wires and a pin at the crossing point do not hop.
         assert!(one(vec![w((0, 2), (4, 2)), w((0, 3), (4, 3))]).is_empty());
-        let pin = Circuit { components: vec![res((0, 2))], wires: vec![w((-1, 2), (4, 2)), w((2, 0), (2, 4))] };
+        let pin = Circuit { components: vec![res((0, 2))], wires: vec![w((-1, 2), (4, 2)), w((2, 0), (2, 4))], ..Default::default() };
         assert!(crossings(&pin).is_empty());
     }
 
@@ -1164,6 +1167,7 @@ mod tests {
                 part(Kind::Ground, (4, 4), 0),
             ],
             wires: vec![w((0, -2), (0, -4)), w((0, -4), (2, -4)), w((6, -4), (8, -4)), w((8, -4), (8, -2)), w((8, 2), (8, 4)), w((8, 4), (0, 4)), w((0, 4), (0, 2))],
+            ..Default::default()
         }
     }
 
@@ -1210,6 +1214,7 @@ mod tests {
                 w((10, 8), (0, 8)),
                 w((0, 8), (0, 6)),
             ],
+            ..Default::default()
         };
         check_run("parallel", &c, 1e-4);
     }
@@ -1228,6 +1233,7 @@ mod tests {
                 part(Kind::Ground, (34, 6), 0),
             ],
             wires: vec![w((0, -2), (0, -4)), w((0, -4), (2, -4)), w((6, -4), (10, -4)), w((0, 2), (0, 4)), w((0, 4), (4, 4)), w((30, -4), (34, -4)), w((34, -4), (34, -2)), w((34, 2), (34, 6))],
+            ..Default::default()
         };
         check_run("labels", &c, 1e-4);
         let sim = Simulator::new(&c).unwrap();

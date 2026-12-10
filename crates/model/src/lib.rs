@@ -7,7 +7,7 @@ mod geometry;
 mod kind;
 pub mod netlist;
 pub mod rating;
-pub use circuit::{Circuit, Component, Wire};
+pub use circuit::{Circuit, Component, Start, Wire};
 pub use geometry::{Pos, on_segment, rotate};
 pub use kind::{ConnStyle, Gate, Kind, LabelDir, Waveform};
 pub use netlist::{Netlist, uf_find};
@@ -35,6 +35,7 @@ mod tests {
                 comp(Kind::Ground, (0, 2), 0),
             ],
             wires: vec![Wire { a: (0, -2), b: (0, -4) }, Wire { a: (8, -4), b: (8, 2) }, Wire { a: (8, 2), b: (0, 2) }],
+            ..Default::default()
         };
         let n = c.netlist();
         assert!(n.has_ground);
@@ -52,6 +53,7 @@ mod tests {
         let c = Circuit {
             components: vec![comp(Kind::Resistor { ohms: 1.0 }, (0, 5), 1)], // pins (0,3),(0,7)
             wires: vec![Wire { a: (-5, 3), b: (5, 3) }],
+            ..Default::default()
         };
         let n = c.netlist();
         assert_eq!(n.pin_nodes[0][0], n.wire_nodes[0]);
@@ -73,6 +75,7 @@ mod tests {
                 lbl("other", (22, 0)),
             ],
             wires: vec![],
+            ..Default::default()
         };
         let n = c.netlist();
         assert_eq!(n.pin_nodes[0][1], n.pin_nodes[1][0]); // VCC joins R1.2 and R2.1
@@ -88,7 +91,7 @@ mod tests {
         assert_eq!(n.net_pins[vcc], vec![(0, 1), (1, 0), (2, 0), (3, 0)]);
         assert_eq!(n.net_pins.iter().map(Vec::len).sum::<usize>(), 8);
         let rail = Kind::Rail { wave: Waveform::Dc, vpp: 0.0, offset: -12.0, freq: 0.0, duty: 0.5, phase_deg: 0.0 };
-        let c = Circuit { components: vec![comp(rail, (0, 0), 0)], wires: vec![] };
+        let c = Circuit { components: vec![comp(rail, (0, 0), 0)], wires: vec![], ..Default::default() };
         assert_eq!(c.netlist().names, vec![Some("-12V".to_string())]);
     }
 
@@ -141,7 +144,7 @@ mod tests {
         assert_eq!(k(0).pin_offsets().len(), 1);
         assert_eq!(k(40).pin_offsets().len(), 12);
         // Each pin its own net.
-        let c = Circuit { components: vec![comp(k(3), (0, 0), 0)], wires: vec![] };
+        let c = Circuit { components: vec![comp(k(3), (0, 0), 0)], wires: vec![], ..Default::default() };
         let n = c.netlist();
         assert_eq!(n.node_count, 3);
         let mut p = n.pin_nodes[0].clone();
@@ -151,7 +154,7 @@ mod tests {
 
     #[test]
     fn serde_roundtrip() {
-        let c = Circuit { components: Kind::catalog().into_iter().map(|k| comp(k, (0, 0), 0)).collect(), wires: vec![] };
+        let c = Circuit { components: Kind::catalog().into_iter().map(|k| comp(k, (0, 0), 0)).collect(), wires: vec![], ..Default::default() };
         let s = serde_json::to_string(&c).unwrap();
         assert_eq!(serde_json::from_str::<Circuit>(&s).unwrap(), c);
     }

@@ -209,7 +209,7 @@ mod tests {
     #[test]
     fn rc_charge() {
         let c = ckt(&[(dc(1.0), &["a", "0"]), (res(1e3), &["a", "b"]), (Kind::Capacitor { farads: 1e-6 }, &["b", "0"]), (Kind::Ground, &["0"])]);
-        let mut s = Simulator::new(&c).unwrap();
+        let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         run(&mut s, 1e-5, 100);
         let want = 1.0 - (-1.0f64).exp();
         assert!((s.pin_voltage(2, 0) - want).abs() / want < 0.02, "{}", s.pin_voltage(2, 0));
@@ -218,7 +218,7 @@ mod tests {
     #[test]
     fn rl_rise() {
         let c = ckt(&[(dc(1.0), &["a", "0"]), (res(100.0), &["a", "b"]), (Kind::Inductor { henries: 0.1 }, &["b", "0"]), (Kind::Ground, &["0"])]);
-        let mut s = Simulator::new(&c).unwrap();
+        let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         run(&mut s, 1e-5, 100); // t = tau = 1 ms
         let want = 0.01 * (1.0 - (-1.0f64).exp());
         assert!((s.pin_current(2, 0) - want).abs() / want < 0.02, "{}", s.pin_current(2, 0));
@@ -227,7 +227,7 @@ mod tests {
     #[test]
     fn lc_frequency() {
         let c = ckt(&[(dc(1.0), &["a", "0"]), (Kind::Inductor { henries: 1e-3 }, &["a", "b"]), (Kind::Capacitor { farads: 1e-6 }, &["b", "0"]), (Kind::Ground, &["0"])]);
-        let mut s = Simulator::new(&c).unwrap();
+        let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         let t_ideal = std::f64::consts::TAU * (1e-3f64 * 1e-6).sqrt();
         let (mut best, mut tbest) = (0.0, 0.0);
         while s.time() < t_ideal {
@@ -350,10 +350,10 @@ mod tests {
     fn net_labels_join_nets_and_electrolytic_charges() {
         let lbl = |n: &str| Kind::NetLabel { name: n.into(), dir: Default::default() };
         let c = ckt(&[(dc(10.0), &["a", "0"]), (res(1e3), &["a", "b1"]), (lbl("X"), &["b1"]), (lbl("X"), &["b2"]), (res(1e3), &["b2", "0"]), (Kind::Ground, &["0"])]);
-        let s = Simulator::new(&c).unwrap();
+        let s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         assert!((s.pin_voltage(1, 1) - 5.0).abs() < 1e-3 && (s.pin_voltage(4, 0) - 5.0).abs() < 1e-3);
         let c = ckt(&[(dc(1.0), &["a", "0"]), (res(1e3), &["a", "b"]), (Kind::Electrolytic { farads: 1e-6, esr: 0.0 }, &["b", "0"]), (Kind::Ground, &["0"])]);
-        let mut s = Simulator::new(&c).unwrap();
+        let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         run(&mut s, 1e-5, 100);
         assert!((s.pin_voltage(2, 0) - 0.632).abs() < 0.02);
     }
@@ -392,7 +392,7 @@ mod tests {
     fn electrolytic_esr_is_in_series() {
         // 10 V through 9 Ω into 1 mF with 1 Ω ESR: at t = 0+ the ESR takes 1 V; then it charges (τ = 10 ms).
         let c = ckt(&[(dc(10.0), &["a", "0"]), (res(9.0), &["a", "b"]), (Kind::Electrolytic { farads: 1e-3, esr: 1.0 }, &["b", "0"]), (Kind::Ground, &["0"])]);
-        let mut s = Simulator::new(&c).unwrap();
+        let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         assert!((s.pin_voltage(2, 0) - 1.0).abs() < 0.01, "ESR step {}", s.pin_voltage(2, 0));
         assert!((s.pin_current(2, 0) - 1.0).abs() < 0.01, "{}", s.pin_current(2, 0));
         for _ in 0..100 {

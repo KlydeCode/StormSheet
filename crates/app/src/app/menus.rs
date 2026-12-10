@@ -150,6 +150,18 @@ impl App {
                 if item(ui, format!("{}  Réinitialiser (t = 0)", ph::ARROW_COUNTER_CLOCKWISE), "") {
                     self.rebuild();
                 }
+                ui.menu_button(format!("{}  Démarrage", ph::POWER), |ui| {
+                    let modes = [
+                        (Start::OperatingPoint, "Point de fonctionnement", "Condensateurs chargés, amplis polarisés dès t = 0 (comme SPICE)"),
+                        (Start::PowerOn, "Mise sous tension", "Tout part de zéro à t = 0 : charge des condensateurs, démarrage des moteurs et relais"),
+                    ];
+                    for (mode, name, tip) in modes {
+                        if ui.radio(self.editor.circuit.start == mode, name).on_hover_text(format!("{tip}. Pris en compte à la réinitialisation ; enregistré avec le document.")).clicked() && self.editor.circuit.start != mode {
+                            self.editor.circuit.start = mode;
+                            self.editor.params_rev += 1; // a document change, applied by « Réinitialiser »
+                        }
+                    }
+                });
                 ui.separator();
                 ui.menu_button(format!("{}  Vitesse", ph::GAUGE), |ui| {
                     for v in SPEEDS {

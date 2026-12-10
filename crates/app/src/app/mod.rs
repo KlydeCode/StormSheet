@@ -9,7 +9,7 @@ use crate::overlay::{Overlay, amps_in, state_text};
 use crate::prefs::{Precision, Prefs};
 use scope::{ScopeView, Trace, fmt_si};
 use crate::theme::{self, palette};
-use circuit::{Circuit, Kind, Waveform};
+use circuit::{Circuit, Kind, Start, Waveform};
 use egui::{Align2, Key, Modifiers, PointerButton, RichText, vec2};
 use sim::stress::Stress;
 use sim::{SimError, Simulator};

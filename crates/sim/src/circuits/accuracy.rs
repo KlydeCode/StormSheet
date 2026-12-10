@@ -37,7 +37,7 @@ fn rc_charge_does_not_depend_on_the_step() {
     let (tau, want) = (1e-3, 1.0 - (-1.0f64).exp());
     let mut got = vec![];
     for div in [2.0, 10.0, 100.0] {
-        let mut s = Simulator::new(&c).unwrap();
+        let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         run_to(&mut s, tau, tau / div);
         got.push(s.pin_voltage(2, 0));
     }
@@ -46,7 +46,7 @@ fn rc_charge_does_not_depend_on_the_step() {
     let (lo, hi) = got.iter().fold((f64::MAX, f64::MIN), |(l, h), &v| (l.min(v), h.max(v)));
     assert!(hi - lo < 0.01 * want, "{got:?}");
     // A single call of 5τ (far beyond the time constant) still lands on 1 − e⁻⁵.
-    let mut s = Simulator::new(&c).unwrap();
+    let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
     s.step(5.0 * tau).unwrap();
     assert!(close(s.pin_voltage(2, 0), 1.0 - (-5.0f64).exp(), 0.005), "{}", s.pin_voltage(2, 0));
 }
@@ -57,7 +57,7 @@ fn rl_rise_does_not_depend_on_the_step() {
     let c = ckt(&[(dc(1.0), &["a", "0"]), (res(100.0), &["a", "b"]), (Kind::Inductor { henries: 0.1 }, &["b", "0"]), (Kind::Ground, &["0"])]);
     let (tau, want) = (1e-3, 0.01 * (1.0 - (-1.0f64).exp()));
     for div in [2.0, 10.0, 100.0] {
-        let mut s = Simulator::new(&c).unwrap();
+        let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         run_to(&mut s, tau, tau / div);
         let i = s.pin_current(2, 0);
         assert!(close(i, want, 0.005), "τ/{div}: i(τ) = {i}, want {want}");
@@ -75,12 +75,12 @@ fn rlc_step_response_overshoot_and_damped_frequency() {
     let period = TAU / wd;
     // At every call, even 4 per period, the capacitor voltage is within 0.5 % of the step.
     for div in [4.0, 20.0, 200.0] {
-        let mut s = Simulator::new(&c).unwrap();
+        let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         let worst = sample(&mut s, period / div, 5 * div as usize, |s| s.pin_voltage(3, 0)).iter().map(|&(t, v)| (v - exact(t)).abs()).fold(0.0, f64::max);
         assert!(worst < 0.005, "T/{div}: worst deviation {worst} V");
     }
     // Overshoot e^(−απ/ωd) at t = π/ωd, damped frequency from the crossings of 1 V: within 0.5 %.
-    let mut s = Simulator::new(&c).unwrap();
+    let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
     let v = sample(&mut s, period / 1000.0, 10_000, |s| s.pin_voltage(3, 0) - 1.0);
     let &(tp, peak) = v.iter().take(1000).max_by(|x, y| x.1.total_cmp(&y.1)).unwrap();
     let cross: Vec<f64> = v.windows(2).filter(|w| w[0].1 * w[1].1 < 0.0).map(|w| w[0].0 - w[0].1 * (w[1].0 - w[0].0) / (w[1].1 - w[0].1)).collect();
@@ -99,7 +99,7 @@ fn lc_resonance_and_energy_over_1000_periods() {
     let c = ckt(&[(dc(1.0), &["a", "0"]), (Kind::Inductor { henries: l }, &["a", "b"]), (cap(cf), &["b", "0"]), (Kind::Ground, &["0"])]);
     let e0 = 0.5 * cf;
     for div in [10.0, 50.0] {
-        let mut s = Simulator::new(&c).unwrap();
+        let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         let (mut prev, mut up, mut emin, mut emax) = (-1.0, vec![], f64::MAX, 0.0f64);
         for _ in 0..1000 * div as usize {
             s.step(1.0 / (div * f0)).unwrap();
@@ -308,7 +308,7 @@ fn opamp_inverting_noninverting_and_integrator() {
     // 50 ms at calls of 1 ms and 10 ms.
     let c = amp(dc(0.1), "0", "in", cap(1e-6));
     for dt in [1e-3, 1e-2] {
-        let mut s = Simulator::new(&c).unwrap();
+        let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         for t in [0.01, 0.03, 0.05] {
             run_to(&mut s, t, dt);
             assert!(close(s.pin_voltage(5, 2), -100.0 * t, 0.005), "dt {dt}: v({t}) = {}", s.pin_voltage(5, 2));
@@ -355,7 +355,7 @@ fn dc_motor_speed_current_and_time_constant() {
     // Exact start-up, [i, ω]' = A·[i, ω] + [V/L, 0], within 0.5 % at calls of τm/2, τm/20, τm/200.
     let a = [[-r / l, -k / l], [k / j, -b / j]];
     for div in [2.0, 20.0, 200.0] {
-        let mut s = Simulator::new(&c(0.0)).unwrap();
+        let mut s = Simulator::with_start(&c(0.0), Start::PowerOn).unwrap();
         for t in [0.5 * tau, tau, 3.0 * tau] {
             run_to(&mut s, t, tau / div);
             let [i, w] = lin2(a, [v / l, 0.0], [0.0, 0.0], t);
@@ -363,7 +363,7 @@ fn dc_motor_speed_current_and_time_constant() {
         }
     }
     // 63.2 % of the final speed at J·R/k² (+ L/R and the friction: 0.3 % here), within 1 %.
-    let mut s = Simulator::new(&c(0.0)).unwrap();
+    let mut s = Simulator::with_start(&c(0.0), Start::PowerOn).unwrap();
     let w_end = k * v / (k * k + r * b);
     let wv = sample(&mut s, tau / 200.0, 400, |s| s.state(1) - (1.0 - (-1.0f64).exp()) * w_end);
     let t63 = wv.windows(2).find(|w| w[0].1 < 0.0 && w[1].1 >= 0.0).map(|w| w[0].0 - w[0].1 * (w[1].0 - w[0].0) / (w[1].1 - w[0].1)).unwrap();
@@ -374,12 +374,12 @@ fn dc_motor_speed_current_and_time_constant() {
     println!("motor: ω0 {w} rad/s, I0 {i0} A, t63 {t63} s");
     assert!(close(w, (v - r * i0) / k, 0.001) && close(w, w_end, 0.001), "ω {w} I0 {i0}");
     // Stalled (load torque 0.05 N·m above the starting torque kV/R = 0.03): the shaft stays put, I = V/R.
-    let mut s = Simulator::new(&c(0.05)).unwrap();
+    let mut s = Simulator::with_start(&c(0.05), Start::PowerOn).unwrap();
     run_to(&mut s, 0.05, 0.01);
     assert!(s.state(1) == 0.0 && close(s.pin_current(1, 0), v / r, 0.001), "stall ω {} I {}", s.state(1), s.pin_current(1, 0));
     // Load torque 0.01 N·m: ω = (kV − R·TL)/(k² + R·B), I = (TL + B·ω)/k.
     let tl = 0.01;
-    let mut s = Simulator::new(&c(tl)).unwrap();
+    let mut s = Simulator::with_start(&c(tl), Start::PowerOn).unwrap();
     run_to(&mut s, 3.0, 0.01);
     let w = (k * v - r * tl) / (k * k + r * b);
     assert!(close(s.state(1), w, 0.001) && close(s.pin_current(1, 0), (tl + b * w) / k, 0.001), "loaded ω {} I {}", s.state(1), s.pin_current(1, 0));
@@ -441,7 +441,7 @@ fn relay_dpdt_pull_in_and_release_times() {
     ]);
     let tc = 1e3 * 1e3 / 2e3 * 1e-6;
     for dt in [1e-5, 1e-3, 2.5e-3] {
-        let mut s = Simulator::new(&c).unwrap();
+        let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         let (mut on, mut off) = (None, None);
         while s.time() < 0.09 {
             s.step(dt).unwrap();

@@ -267,6 +267,7 @@ mod tests {
         Circuit {
             components: vec![comp(dc(), (0, 0), 1, "V1"), comp(k1, (2, -4), 0, "R1"), comp(k2, (6, -4), 0, "R2"), comp(Kind::Ground, (0, 2), 0, "")],
             wires: vec![w((0, -2), (0, -4)), w((8, -4), (8, 2)), w((8, 2), (0, 2))],
+            ..Default::default()
         }
     }
     fn r() -> Kind {
@@ -445,6 +446,7 @@ mod tests {
         let base = |offset| Circuit {
             components: vec![comp(rail(offset), (0, 0), 0, "PWR1"), comp(r(), (4, 0), 0, "R1"), comp(Kind::Ground, (6, 2), 0, "")],
             wires: vec![w((0, 0), (2, 0)), w((6, 0), (6, 2))],
+            ..Default::default()
         };
         assert_eq!(msgs(&base(5.0)), Vec::<String>::new());
         // Two rails with different voltages on the same net: error on the second.
@@ -491,7 +493,7 @@ mod tests {
     fn logic_parts_need_a_reference() {
         let clk = comp(Kind::Clock { freq: 1e3, vhigh: 5.0 }, (0, 0), 0, "CK1");
         let probe = comp(Kind::LogicProbe, (6, 0), 0, "P1");
-        let c = Circuit { components: vec![clk.clone(), probe], wires: vec![w((2, 0), (6, 0))] };
+        let c = Circuit { components: vec![clk.clone(), probe], wires: vec![w((2, 0), (6, 0))], ..Default::default() };
         assert!(msgs(&c).iter().any(|m| m.contains("CK1") && m.contains("référence")), "{:?}", msgs(&c));
         let mut g = c.clone();
         g.components.push(comp(Kind::Ground, (4, 2), 0, ""));

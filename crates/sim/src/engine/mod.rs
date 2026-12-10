@@ -10,7 +10,7 @@ pub(crate) use newton::{fetlim, junc, junc_x, lim, limvds, pnjlim, xmax};
 
 use crate::SimError;
 use crate::devices::{self, Comp, MAX_PINS, implicit_ground};
-use circuit::{Circuit, Kind};
+use circuit::{Circuit, Kind, Start};
 
 pub struct Simulator {
     time: f64,
@@ -114,7 +114,14 @@ fn floating_islands(comps: &[Comp], node_count: usize) -> Vec<usize> {
 
 impl Simulator {
     /// Build from a circuit (uses `circuit.netlist()`); component indices match `circuit.components`.
+    /// Starts as the circuit's `start` setting says.
     pub fn new(circuit: &Circuit) -> Result<Self, SimError> {
+        Self::with_start(circuit, circuit.start)
+    }
+
+    /// `new`, with the start chosen here: from the DC operating point, or power switched on at t = 0.
+    /// An operating point that cannot be found falls back to the power-on start.
+    pub fn with_start(circuit: &Circuit, start: Start) -> Result<Self, SimError> {
         let net = circuit.netlist();
         let nn = net.node_count.saturating_sub(1);
         let mut nb = 0;
@@ -171,7 +178,11 @@ impl Simulator {
         };
         s.tie = floating_islands(&s.comps, net.node_count);
         s.index();
-        // t=0+: capacitors held at 0 V, inductors open. Repeat so gate chains settle.
+        if start == Start::OperatingPoint && s.operating_point().is_err() {
+            return Self::with_start(circuit, Start::PowerOn);
+        }
+        // t=0+: capacitors held at their voltage, coils at their current (0 at power-on, else the
+        // operating point's). Repeat so gate chains settle.
         let has_logic = s.comps.iter().any(|c| matches!(c.kind, Kind::Logic { .. } | Kind::DFlipFlop { .. } | Kind::Timer555 | Kind::Comparator { .. } | Kind::Relay { .. } | Kind::RelaySpdt { .. } | Kind::RelayDpdt { .. }));
         // At least twice: the first nanosecond may charge a capacitor across a source at once (an
         // impulse current); the next one sees the settled derivatives (0 A in that capacitor).
@@ -187,6 +198,49 @@ impl Simulator {
         s.accept_history(1e-9, false);
         s.finish();
         Ok(s)
+    }
+
+    /// DC operating point, sources at their t = 0 value: backward-Euler steps at t = 0 growing ×10
+    /// from 1 µs to OP_H (pseudo-transient continuation), then at OP_H until the solution stops
+    /// moving. Their companions tend to the DC models (capacitors open, coils and windings shorts,
+    /// motors at their steady speed) and each step starts from the last solution, which Newton needs
+    /// on hard circuits. States (capacitor voltages, coil currents) are left at the operating point,
+    /// then nudged (`perturb`) so an oscillator, an unstable equilibrium there, starts. A relaxation
+    /// oscillator (555, relay buzzer) has no operating point: it keeps flipping, and starts from
+    /// wherever the last step left it.
+    fn operating_point(&mut self) -> Result<(), SimError> {
+        const OP_H: f64 = 1e3;
+        let mut h = 1e-6;
+        for _ in 0..30 {
+            self.xs.copy_from_slice(&self.x);
+            self.prepare(h, true);
+            self.solve_robust(0.0, false)?;
+            self.commit(h, true);
+            // No time passes: a fuse does not heat (it would blow over OP_H at its rated current).
+            for c in self.comps.iter_mut().filter(|c| matches!(c.kind, Kind::Fuse { .. })) {
+                (c.s[0], c.q) = (0.0, false);
+            }
+            self.blown = false;
+            let moved = self.x.iter().zip(&self.xs).any(|(a, b)| (a - b).abs() > 1e-9 + 1e-9 * a.abs().max(b.abs()));
+            if h >= OP_H && !moved {
+                break;
+            }
+            h = (h * 10.0).min(OP_H);
+        }
+        self.perturb();
+        Ok(())
+    }
+
+    /// Deterministic nudge of every capacitor's voltage, tens of nV of different sizes and signs (as
+    /// noise does in a real circuit), so a symmetric oscillator leaves its operating point.
+    fn perturb(&mut self) {
+        let mut k = 0.0;
+        for c in self.comps.iter_mut() {
+            if matches!(c.kind, Kind::Capacitor { .. } | Kind::Electrolytic { .. }) {
+                k += 1.0;
+                c.v += 1e-8 * k * if k % 2.0 == 0.0 { -1.0 } else { 1.0 };
+            }
+        }
     }
 
     /// Refresh parameters (values, switch states, source settings) without resetting state.

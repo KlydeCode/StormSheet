@@ -243,8 +243,8 @@ fn wien_bridge_oscillator_frequency() {
 // ---------------------------------------------------------------------------------------------
 
 /// BC547B common-emitter, 12 V, divider 47 k/10 k, RC 2.2 k, RE 470 Ω (unbypassed), 10 mV peak
-/// 1 kHz into the base through 0.47 µF. The simulation starts at power-on (capacitors empty), so
-/// the bias settles first (τ ≈ 0.47 µF × 7.8 k = 3.7 ms; 40 ms). Q-point: I_C ≈ (V_TH −
+/// 1 kHz into the base through 0.47 µF, measured after 40 ms (at power-on, τ ≈ 0.47 µF × 7.8 k =
+/// 3.7 ms would have to settle first). Q-point: I_C ≈ (V_TH −
 /// V_BE)/(RE + R_TH/β) with V_TH = 2.105 V, R_TH = 8.25 k: within 3 % (V_BE 0.65); V_CE = Vcc −
 /// I_C·RC − I_E·RE within 1e-3. Gain V(C)/V(B): −gm·RC/(1 + gm·RE·(β+1)/β), gm = I_C/VT from the
 /// simulated Q-point (≈ −RC/RE = −4.68, less re), within 1 %, in phase opposition (±0.6°).
@@ -268,6 +268,59 @@ fn bjt_common_emitter_q_point_and_gain() {
         println!("dt {dt:e}: I_C {:.4} mA, VCE {vce:.3} V, gain {g:.4} {gi:+.4}j, small-signal {want:.4}", ic * 1e3);
         assert!(close(g, want, 0.01) && gi.abs() < 0.01 * g.abs(), "dt {dt}: gain {g} {gi}j vs {want}");
     }
+}
+
+/// The common-emitter stage above with 10 µF coupling and a 10 µF emitter bypass (time constants
+/// 20 ms to 80 ms: at power-on the stage looks dead for a long while). Started from the operating
+/// point, it is biased at t = 0: I_C within 3 % of the estimate above before any step. The gain
+/// V(C)/V(B) of a 1 mV peak 1 kHz input (|G| ≈ 116, the bypass is 16 Ω at 1 kHz) is within 20 % of
+/// the settled one (after 0.3 s) over the first cycle, where the bypass still answers the signal's
+/// onset (τ ≈ 10 µF × 34 Ω = 0.34 ms), and within 1 % from the second. At power-on, I_C starts at 0.
+#[test]
+fn bjt_common_emitter_with_bypass_is_biased_at_t0() {
+    let (vcc, r1, r2, rc, re) = (12.0, 47e3, 10e3, 2.2e3, 470.0);
+    let c = ckt(&[(sine(1e-3, 1e3), &["in", "0"]), (cap(1e-5), &["in", "b"]), (dc(vcc), &["vcc", "0"]), (res(r1), &["vcc", "b"]), (res(r2), &["b", "0"]), (res(rc), &["vcc", "c"]), (res(re), &["e", "0"]), (cap(1e-5), &["e", "0"]), (part("BC547"), &["c", "b", "e"]), (Kind::Ground, &["0"])]);
+    let (vth, rth) = (vcc * r2 / (r1 + r2), r1 * r2 / (r1 + r2));
+    let ic_est = (vth - 0.65) / (re + rth / 294.3);
+    assert!(Simulator::with_start(&c, Start::PowerOn).unwrap().pin_current(8, 0).abs() < 1e-6 * ic_est);
+    let mut s = Simulator::new(&c).unwrap();
+    let ic = s.pin_current(8, 0);
+    assert!(close(ic, ic_est, 0.03), "I_C(0) {ic} A vs {ic_est}");
+    let gain = |s: &mut Simulator| phasor_ratio(s, 1e3, 1, |s| s.pin_voltage(8, 0), |s| s.pin_voltage(8, 1));
+    let cycles = [gain(&mut s), gain(&mut s)];
+    run_to(&mut s, 0.3, 1e-4);
+    let settled = gain(&mut s);
+    let err = |g: (f64, f64)| (g.0 - settled.0).hypot(g.1 - settled.1) / settled.0.hypot(settled.1);
+    println!("I_C(0) {:.4} mA (est {:.4}), gain cycles {cycles:.2?} settled {settled:.2?}, errors {:.4} {:.4}", ic * 1e3, ic_est * 1e3, err(cycles[0]), err(cycles[1]));
+    assert!(settled.0.hypot(settled.1) > 50.0 && err(cycles[0]) < 0.2 && err(cycles[1]) < 0.01, "cycles {cycles:?} vs settled {settled:?}");
+}
+
+/// Oscillators started from the operating point, an unstable equilibrium, with no kick: only the
+/// 10 nV nudge of the capacitors (`Simulator::perturb`) starts them, as noise does a real circuit.
+/// Wien bridge (as above, loop gain 3.2/3) and BJT astable at their frequencies within 5 %; the
+/// 555 test (`timer555_astable_frequency`) already starts from the operating point.
+#[test]
+fn oscillators_start_from_the_operating_point_without_a_kick() {
+    let (r, cc) = (1e4, 1e-8);
+    let f0 = 1.0 / (TAU * r * cc);
+    let c = with_op(&part("TL072"), ["p", "n", "out"], &[(res(r), &["out", "m"]), (cap(cc), &["m", "p"]), (res(r), &["p", "0"]), (cap(cc), &["p", "0"]), (res(2.2e4), &["out", "n"]), (res(1e4), &["n", "0"])]);
+    let mut s = Simulator::new(&c).unwrap();
+    assert!(s.pin_voltage(6, 2).abs() < 0.1, "not at the operating point: {}", s.pin_voltage(6, 2));
+    run_to(&mut s, 0.1, 1e-4);
+    let x = crossings(&mut s, 2e-5, 0.12, 0.0, |s| s.pin_voltage(6, 2));
+    let f = (x.len() - 1) as f64 / (x[x.len() - 1] - x[0]);
+    println!("Wien: {f:.1} Hz (f0 {f0:.1}), {} crossings", x.len());
+    assert!(x.len() > 20 && close(f, f0, 0.05), "Wien: {f} Hz vs {f0}");
+
+    let (vcc, rb, cc) = (9.0, 47e3, 1e-8);
+    let c = ckt(&[(dc(vcc), &["vcc", "0"]), (res(1e3), &["vcc", "c1"]), (res(1e3), &["vcc", "c2"]), (res(rb), &["vcc", "b1"]), (res(rb), &["vcc", "b2"]), (cap(cc), &["c1", "b2"]), (cap(cc), &["c2", "b1"]), (part("BC547"), &["c1", "b1", "0"]), (part("BC547"), &["c2", "b2", "0"]), (Kind::Ground, &["0"])]);
+    let half = rb * cc * ((2.0 * vcc - 0.65 - 0.05) / (vcc - 0.65)).ln();
+    let mut s = Simulator::new(&c).unwrap();
+    run_to(&mut s, 5e-3, 1e-4);
+    let x = crossings(&mut s, 2e-6, 15e-3, vcc / 2.0, |s| s.pin_voltage(7, 0));
+    let t = (x[x.len() - 1] - x[0]) / (x.len() - 1) as f64;
+    println!("astable: period {:.1} µs, want {:.1} µs", t * 1e6, 2e6 * half);
+    assert!(x.len() > 5 && close(t, 2.0 * half, 0.05), "astable: {t} vs {}", 2.0 * half);
 }
 
 /// 2N2222 emitter follower, 12 V, base held by a 1 V peak sine on 6 V DC through nothing (ideal

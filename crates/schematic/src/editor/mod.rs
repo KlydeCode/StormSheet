@@ -435,7 +435,7 @@ impl Editor {
     fn copy(&mut self) {
         let comps = self.sel_c.iter().map(|&i| self.circuit.components[i].clone()).collect();
         let wires = self.sel_w.iter().map(|&i| self.circuit.wires[i]).collect();
-        self.clip = Some(Circuit { components: comps, wires });
+        self.clip = Some(Circuit { components: comps, wires, ..Default::default() });
         self.paste_n = 0;
     }
 

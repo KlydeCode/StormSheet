@@ -77,6 +77,7 @@ mod tests {
     fn roundtrip() {
         let mut c: Circuit = serde_json::from_str(EXAMPLES[9].1).unwrap();
         c.components[0].part = Some("1N4007".into());
+        c.start = circuit::Start::PowerOn;
         let mut f = StormFile::new(c);
         f.scopes.push(ScopeSettings { label: "OSC1".into(), detached: true });
         f.probes.push("R1".into());
@@ -85,6 +86,16 @@ mod tests {
         let back = StormFile::parse(&f.to_json()).unwrap();
         assert_eq!(back, f);
         assert!(f.to_json().contains("\"format\": \"stormsheet\"") && f.to_json().contains("\"version\": 1"));
+    }
+
+    #[test]
+    fn start_mode_defaults_to_the_operating_point() {
+        let old = "{\"format\": \"stormsheet\", \"version\": 1, \"circuit\": {\"components\": [], \"wires\": []}}";
+        assert_eq!(StormFile::parse(old).unwrap().circuit.start, circuit::Start::OperatingPoint);
+        // The examples about a start from zero say so in their JSON.
+        let start = |n: &str| serde_json::from_str::<Circuit>(EXAMPLES.iter().find(|e| e.0 == n).unwrap().1).unwrap().start;
+        assert_eq!(start("Charge RC avec oscilloscope"), circuit::Start::PowerOn);
+        assert_eq!(start("Ampli non-inverseur (AOP)"), circuit::Start::OperatingPoint);
     }
 
     #[test]

@@ -22,6 +22,15 @@ fn reg_out(vd: f64, vout: f64, dropout: f64) -> (f64, f64) {
     if u <= 0.0 { (0.0, 0.0) } else if u >= vout.abs() { (vout, 0.0) } else { (s * u, 1.0) }
 }
 
+/// Quiescent current IN → GND of a series regulator for `vd` = IN − GND, and its slope: `iq`
+/// (negative for a negative regulator) once |vd| ≥ 1 V, fading linearly to 0 at 0 V. Without
+/// an input there is nothing to draw it from: a constant source would pull it backwards through
+/// the rectifier at the operating point of an unpowered supply.
+fn quiescent(vd: f64, vout: f64, iq: f64) -> (f64, f64) {
+    let u = if vout < 0.0 { -vd } else { vd };
+    if u <= 0.0 { (0.0, 0.0) } else if u >= 1.0 { (if vout < 0.0 { -iq } else { iq }, 0.0) } else { (iq * vd, iq) }
+}
+
 /// Averaged buck converter: input current P_out / (eff · V_in) for output voltage `f` and output
 /// branch current `br` (negative when it sources), and its slopes d/dvd (with df/dvd = `fp`) and d/dbr.
 fn buck_in(vd: f64, f: f64, fp: f64, br: f64, eff: f64) -> (f64, f64, f64) {
@@ -76,7 +85,9 @@ pub(super) fn stamp(m: &mut Mna, c: &mut Comp, n: &Pins, x: &[f64]) -> bool {
             m.add(k, n[0], -fp);
             m.rhs(k, f - fp * vd);
             // A negative regulator's quiescent current flows from GND out of IN.
-            m.src(n[0], n[1], if *vout < 0.0 { -iq } else { *iq });
+            let (i, g) = quiescent(vd, *vout, *iq);
+            m.g(n[0], n[1], g);
+            m.src(n[0], n[1], i - g * vd);
         }
         Kind::BuckRegulator { vout, eff } => {
             // Output: ideal source OUT − GND, its current returns through GND; input: P_out / (eff·V_in).
@@ -122,7 +133,7 @@ pub(super) fn current(c: &Comp, x: &[f64], out: &mut [f64]) {
     let br = || if c.br < x.len() { x[c.br] } else { 0.0 };
     match &c.kind {
         Kind::Regulator { vout, iq, .. } => {
-            let iq = if *vout < 0.0 { -iq } else { *iq };
+            let iq = quiescent(v(0) - v(1), *vout, *iq).0;
             out.copy_from_slice(&[-br() + iq, -iq, br()]);
         }
         Kind::BuckRegulator { vout, eff } => {

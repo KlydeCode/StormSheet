@@ -30,6 +30,25 @@ pub struct Circuit {
     pub components: Vec<Component>,
     /// Axis-aligned segments (a.0 == b.0 or a.1 == b.1).
     pub wires: Vec<Wire>,
+    /// How the simulation starts (a document setting; files without it get the default).
+    #[serde(default, skip_serializing_if = "Start::is_default")]
+    pub start: Start,
+}
+
+/// Initial state of a simulation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Start {
+    /// From the DC operating point, like SPICE: capacitors charged, amplifiers biased at t = 0.
+    #[default]
+    OperatingPoint,
+    /// Power switched on at t = 0: capacitors empty, coils without current.
+    PowerOn,
+}
+
+impl Start {
+    fn is_default(&self) -> bool {
+        *self == Start::OperatingPoint
+    }
 }
 
 impl Component {

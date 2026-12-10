@@ -881,7 +881,7 @@ mod tests {
         let mut comps = orig.components.clone();
         f(&mut comps[i]);
         let (wires, _) = follow_wires(orig, &comps, &BTreeSet::from([i]), &BTreeSet::new(), (0, 0));
-        Circuit { components: comps, wires }
+        Circuit { components: comps, wires, ..Default::default() }
     }
 
     #[test]
@@ -918,7 +918,7 @@ mod tests {
         let r = |x| Component { kind: Kind::Resistor { ohms: 1.0 }, pos: (x, 0), rot: 0, label: String::new(), part: None, rating: Default::default() };
         let (p0, p1) = (r(0).pins()[0], r(0).pins()[1]);
         // R0 at the origin, a wire from its right pin to (10, y), plus a dangling wire elsewhere.
-        let orig = Circuit { components: vec![r(0)], wires: vec![Wire { a: p1, b: (10, p1.1) }, Wire { a: (20, 20), b: (20, 25) }] };
+        let orig = Circuit { components: vec![r(0)], wires: vec![Wire { a: p1, b: (10, p1.1) }, Wire { a: (20, 20), b: (20, 25) }], ..Default::default() };
         let sel = BTreeSet::from([0]);
         let go = |d: Pos| {
             let mut comps = orig.components.clone();
@@ -931,7 +931,7 @@ mod tests {
         let w = go((0, 3));
         assert_eq!(w[..2], [Wire { a: (10, p1.1), b: (p1.0, p1.1) }, Wire { a: (p1.0, p1.1), b: (p1.0, p1.1 + 3) }]);
         // Selected wire with both ends inside the selection moves rigidly; the free one stays.
-        let orig = Circuit { components: vec![r(0)], wires: vec![Wire { a: p0, b: p1 }, Wire { a: (20, 20), b: (20, 25) }] };
+        let orig = Circuit { components: vec![r(0)], wires: vec![Wire { a: p0, b: p1 }, Wire { a: (20, 20), b: (20, 25) }], ..Default::default() };
         let mut comps = orig.components.clone();
         comps[0].pos = (1, 1);
         let (w, s) = follow_wires(&orig, &comps, &sel, &BTreeSet::from([1]), (1, 1));

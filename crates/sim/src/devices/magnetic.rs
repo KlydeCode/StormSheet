@@ -304,7 +304,7 @@ mod tests {
     fn universal_motor_on_dc_and_ac() {
         // DC steady state: k·i² = load + B·ω and V = (R + k·ω)·i.
         let c = ckt(&[(dc(230.0), &["a", "0"]), (univ(), &["a", "0"]), (Kind::Ground, &["0"])]);
-        let mut s = Simulator::new(&c).unwrap();
+        let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         run(&mut s, 2e-3, 5000); // 10 s, mechanical time constant ~1 s
         let (mut i, mut w) = (3.0, 3000.0);
         for _ in 0..100 {
@@ -314,7 +314,7 @@ mod tests {
         assert!((s.state(1) - w).abs() < 1e-3 * w && (s.pin_current(1, 0) - i).abs() < 1e-3 * i, "{} rad/s {} A, want {w} {i}", s.state(1), s.pin_current(1, 0));
         // On 230 V~ it turns the same way, slower (the winding's reactance), and never backwards.
         let c = ckt(&[(sine_rms(230.0, 50.0), &["a", "0"]), (univ(), &["a", "0"]), (Kind::Ground, &["0"])]);
-        let mut s = Simulator::new(&c).unwrap();
+        let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         for _ in 0..25_000 {
             s.step(4e-4).unwrap();
             assert!(s.state(1) >= 0.0);

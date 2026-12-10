@@ -289,7 +289,7 @@ pub(super) fn flyback_ccm(boost: bool, vin: f64, d: f64, f: f64, l: f64, c: f64,
 /// `dt` (see `CONV_DTS`): (mean Vout, mean I_L, peak-to-peak I_L).
 pub(super) fn converter(c: &Circuit, t: f64, dt: f64, f: f64, vout: (usize, usize), il: usize) -> (f64, f64, f64) {
     assert!(((200.0 * dt * f) - (200.0 * dt * f).round()).abs() < 1e-6, "200 calls of {dt} are not whole periods");
-    let mut s = Simulator::new(c).unwrap();
+    let mut s = Simulator::with_start(c, Start::PowerOn).unwrap();
     run_to(&mut s, t, dt);
     let v = samples(&mut s, dt, 200, |s| [s.pin_voltage(vout.0, vout.1), s.pin_current(il, 0)]);
     let (i, lo, hi) = stats(&v, 1);
@@ -359,7 +359,7 @@ pub(super) fn boost_converter_dcm() {
     ]);
     let end = 1.0 - idle;
     for dt in CONV_DTS {
-        let mut s = Simulator::new(&c).unwrap();
+        let mut s = Simulator::with_start(&c, Start::PowerOn).unwrap();
         run_to(&mut s, 60e-3, dt);
         let v = samples(&mut s, dt, 200, |s| [s.time(), s.pin_voltage(5, 0), s.pin_current(1, 0)]);
         let (vo, (_, _, pk)) = (stats(&v, 1).0, stats(&v, 2));
