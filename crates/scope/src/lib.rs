@@ -556,7 +556,9 @@ impl ScopeView {
         ui.set_min_width(340.0);
         let tdivs = Self::tdivs();
         self.tdiv = self.tdiv.min(tdivs.len() - 1);
-        if !self.auto_done && self.buf.len() >= 200 {
+        // 100 samples ≈ 2 periods at the app's 50 samples per source period: the first autoset no
+        // longer waits ~4 s at the default 1 ms/s.
+        if !self.auto_done && self.buf.len() >= 100 {
             self.auto_done = self.autoset(); // once, at the first real signal
         } else if self.auto_range && self.running && self.buf.len() >= 200 {
             self.auto_range_step();
