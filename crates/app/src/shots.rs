@@ -144,7 +144,7 @@ fn shots_round5() {
 fn round5_shots() {
     use circuit::{Circuit, Component, Kind, LabelDir, Waveform};
     let rail = |wave, vpp, offset| Kind::Rail { wave, vpp, offset, freq: 1000.0, duty: 0.5, phase_deg: 0.0 };
-    let comp = |kind, pos, rot| Component { kind, pos, rot, label: String::new(), part: None, rating: Default::default() };
+    let comp = |kind, pos, rot| Component { kind, pos, rot, label: String::new(), part: None, rating: Default::default(), ref_at: None, value_at: None };
     // Labels: one row per direction, one column per rotation.
     let mut labels = Circuit::default();
     for (r, dir) in [LabelDir::Plain, LabelDir::Input, LabelDir::Output, LabelDir::Bidir].into_iter().enumerate() {
@@ -263,7 +263,7 @@ fn shots_scope_in_app() {
 }
 
 fn part(kind: Kind, pos: circuit::Pos, rot: u8) -> circuit::Component {
-    circuit::Component { kind, pos, rot, label: String::new(), part: None, rating: Default::default() }
+    circuit::Component { kind, pos, rot, label: String::new(), part: None, rating: Default::default(), ref_at: None, value_at: None }
 }
 fn rail(wave: circuit::Waveform, vpp: f64, offset: f64) -> Kind {
     Kind::Rail { wave, vpp, offset, freq: 1000.0, duty: 0.5, phase_deg: 0.0 }

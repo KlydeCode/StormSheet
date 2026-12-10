@@ -17,6 +17,13 @@ pub struct Component {
     /// Limits checked by the stress evaluation (copied from the part when one is chosen).
     #[serde(default, skip_serializing_if = "Rating::is_empty")]
     pub rating: Rating,
+    /// Manual position of the reference text (dragged like in KiCad): its centre in grid units from
+    /// `pos`, in the part's rotation-0 frame so it turns with the part. None = placed automatically.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ref_at: Option<[f32; 2]>,
+    /// Manual position of the value text, as `ref_at`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_at: Option<[f32; 2]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

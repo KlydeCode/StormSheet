@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn adopting_a_part_takes_its_rating() {
-        let mut c = Component { kind: circuit::Kind::Resistor { ohms: 1.0 }, pos: (0, 0), rot: 0, label: String::new(), part: None, rating: Rating { vmax: Some(9.0), ..Rating::NONE } };
+        let mut c = Component { kind: circuit::Kind::Resistor { ohms: 1.0 }, pos: (0, 0), rot: 0, label: String::new(), part: None, rating: Rating { vmax: Some(9.0), ..Rating::NONE }, ref_at: None, value_at: None };
         adopt_part(&mut c);
         assert_eq!(c.rating.vmax, Some(9.0), "generic: the user's values stay");
         c.part = Some("LM7805".into());

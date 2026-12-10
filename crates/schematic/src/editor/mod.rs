@@ -5,6 +5,7 @@ mod chooser;
 mod props;
 mod rating;
 mod symbols;
+mod texts;
 
 use circuit::{Circuit, Kind, Pos};
 use egui::{Color32, Sense, Ui};
@@ -32,6 +33,7 @@ pub struct UsedPart {
     pub kind: Kind,
 }
 pub use symbols::bbox;
+pub use texts::{FONT_PX, NOMINAL_SCALE, Placer, READING_ORDER, Texts};
 pub use chooser::pin_names;
 pub use rating::issue_text;
 
@@ -47,6 +49,8 @@ enum Drag {
     None,
     Move { start: Pos, orig: Circuit, last: Pos, pushed: bool },
     Rubber { start: egui::Pos2 },
+    /// A reference (`value` false) or value text dragged by `grab` (text centre minus pointer, grid units).
+    Text { idx: usize, value: bool, grab: egui::Vec2, orig: Circuit, pushed: bool },
 }
 
 pub struct Editor {
@@ -213,9 +217,17 @@ impl Editor {
         let pts = self.circuit.components.iter().flat_map(|c| c.pins()).chain(self.circuit.wires.iter().flat_map(|w| [w.a, w.b]));
         let (lo, hi) = pts.fold(None, |b: Option<(Pos, Pos)>, p| Some(b.map_or((p, p), |(l, h)| ((l.0.min(p.0), l.1.min(p.1)), (h.0.max(p.0), h.1.max(p.1))))))?;
         const MARGIN: f32 = 4.0; // grid units around the pins: symbol bodies, labels, values
-        let (w, h) = ((hi.0 - lo.0) as f32 + 2.0 * MARGIN, (hi.1 - lo.1) as f32 + 2.0 * MARGIN);
-        let scale = (size.x / w).min(size.y / h).clamp(6.0, 20.0);
-        let centre = egui::vec2(lo.0 as f32 + hi.0 as f32, lo.1 as f32 + hi.1 as f32) / 2.0;
+        let mut r = egui::Rect::from_min_max(egui::pos2(lo.0 as f32, lo.1 as f32), egui::pos2(hi.0 as f32, hi.1 as f32)).expand(MARGIN);
+        // Long references and values (a mains source's "230 V~ 50 Hz") stay in view too; text size
+        // approximated (no painter here): 0.36 grid unit per character.
+        let approx = |t: &str| egui::vec2(t.chars().count() as f32 * 0.36, 0.75);
+        for t in texts::Placer::new(&self.circuit, &approx).1 {
+            for b in t.reference.iter().chain(&t.value) {
+                r = r.union(b.expand(0.5));
+            }
+        }
+        let scale = (size.x / r.width()).min(size.y / r.height()).clamp(6.0, 20.0);
+        let centre = r.center().to_vec2();
         Some((scale, size / 2.0 - centre * scale))
     }
 
@@ -532,6 +544,20 @@ impl Editor {
         if item(ui, !self.sel_c.is_empty() || matches!(self.tool, Tool::Place(_)), "Pivoter", "R") {
             self.rotate_or_ghost();
         }
+        let moved = self.sel_c.iter().any(|&i| self.circuit.components[i].ref_at.is_some() || self.circuit.components[i].value_at.is_some());
+        if item(ui, moved, "Réinitialiser la position du texte", "Double-clic") {
+            self.reset_texts(&self.sel_c.clone());
+        }
+    }
+
+    /// Reference and value texts of `comps` back to automatic placement (one undo step).
+    fn reset_texts(&mut self, comps: &BTreeSet<usize>) {
+        self.snapshot();
+        for &i in comps {
+            let c = &mut self.circuit.components[i];
+            (c.ref_at, c.value_at) = (None, None);
+        }
+        self.params();
     }
 
     /// Slim vertical rail of icon buttons (tooltips carry the shortcuts).
@@ -794,7 +820,7 @@ mod tests {
         e.start_place(k.clone());
         e.place_part = Some("1N4007".into());
         let placing = e.place_target();
-        e.circuit.components.push(circuit::Component { kind: k, pos: (0, 0), rot: 0, label: "D1".into(), part: None, rating: Default::default() });
+        e.circuit.components.push(circuit::Component { kind: k, pos: (0, 0), rot: 0, label: "D1".into(), part: None, rating: Default::default(), ref_at: None, value_at: None });
         e.tag_new_parts(0, placing);
         assert_eq!(e.circuit.components[0].part.as_deref(), Some("1N4007"));
         // Choosing another tool forgets the part.
@@ -815,7 +841,7 @@ mod tests {
     #[test]
     fn shift_n_cycles_label_direction() {
         let mut e = Editor::default();
-        e.circuit.components.push(circuit::Component { kind: Kind::NetLabel { name: "A".into(), dir: LabelDir::Plain }, pos: (0, 0), rot: 0, label: String::new(), part: None, rating: Default::default() });
+        e.circuit.components.push(circuit::Component { kind: Kind::NetLabel { name: "A".into(), dir: LabelDir::Plain }, pos: (0, 0), rot: 0, label: String::new(), part: None, rating: Default::default(), ref_at: None, value_at: None });
         e.select(0);
         for want in [LabelDir::Input, LabelDir::Output, LabelDir::Bidir, LabelDir::Plain] {
             e.cycle_label_dir();
@@ -843,7 +869,7 @@ mod tests {
             }
         }
         // A small drawing keeps the default zoom.
-        e.load(Circuit { components: vec![circuit::Component { kind: Kind::Resistor { ohms: 1.0 }, pos: (30, 0), rot: 0, label: String::new(), part: None, rating: Default::default() }], ..Default::default() });
+        e.load(Circuit { components: vec![circuit::Component { kind: Kind::Resistor { ohms: 1.0 }, pos: (30, 0), rot: 0, label: String::new(), part: None, rating: Default::default(), ref_at: None, value_at: None }], ..Default::default() });
         assert_eq!(e.fit_view(egui::vec2(800.0, 600.0)), Some((20.0, egui::vec2(400.0 - 600.0, 300.0))));
         e.set_view(Some(View { zoom: 30.0, pan: [1.0, 2.0] }));
         assert!(!e.fit, "a saved view is kept");

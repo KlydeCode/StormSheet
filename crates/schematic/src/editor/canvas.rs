@@ -1,8 +1,8 @@
 //! Canvas: drawing, pan/zoom, selection, placement, wiring.
-use super::{CanvasView, Drag, Editor, Tool, chooser, si, symbols};
+use super::{CanvasView, Drag, Editor, Tool, chooser, si, symbols, texts};
 use circuit::{Circuit, Component, Kind, Pos, Waveform, Wire, on_segment};
 use std::collections::BTreeSet;
-use egui::{Align2, CursorIcon, FontId, Key, PointerButton, Pos2, Rect, Sense, Shape, Stroke, Ui, vec2};
+use egui::{Align2, CursorIcon, FontId, Key, PointerButton, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2, vec2};
 
 /// Workflow state (burst placement, chooser, inline value edit). Fields are canvas-private.
 #[derive(Default)]
@@ -186,9 +186,12 @@ fn follow_wires(orig: &Circuit, comps: &[Component], sel_c: &BTreeSet<usize>, se
 
 /// Component bounding box in grid units.
 fn comp_rect(c: &Component) -> Rect {
-    let (lo, hi) = symbols::bbox(&c.kind, c.rot);
-    let p = vec2(c.pos.0 as f32, c.pos.1 as f32);
-    Rect::from_min_max((lo + p).to_pos2(), (hi + p).to_pos2())
+    texts::body(c)
+}
+
+/// Size of a canvas text in grid units at the nominal zoom.
+fn measure(p: &egui::Painter) -> impl Fn(&str) -> Vec2 + '_ {
+    move |t: &str| p.layout_no_wrap(t.to_string(), FontId::proportional(texts::FONT_PX), egui::Color32::WHITE).size() / texts::NOMINAL_SCALE
 }
 
 impl Editor {
@@ -238,15 +241,21 @@ impl Editor {
     }
 
     /// Component whose body or value text is at `g`, if it has an inline-editable value.
-    fn hit_value(&self, g: (f32, f32)) -> Option<usize> {
-        let p = Pos2::new(g.0, g.1);
-        let i = self.hit_comp(g).or_else(|| {
-            self.circuit.components.iter().position(|c| {
-                let r = comp_rect(c);
-                main_value(&c.kind).is_some() && Rect::from_min_max(Pos2::new(r.min.x - 0.5, r.max.y), Pos2::new(r.max.x + 0.5, r.max.y + 0.9)).contains(p)
-            })
-        })?;
+    fn hit_value(&self, g: (f32, f32), texts: &[texts::Texts]) -> Option<usize> {
+        let i = self.hit_comp(g).or_else(|| self.hit_text(g, texts).filter(|t| t.1).map(|t| t.0))?;
         (main_value(&self.circuit.components[i].kind).is_some() || matches!(self.circuit.components[i].kind, Kind::NetLabel { .. })).then_some(i)
+    }
+
+    /// Reference and value boxes of every component (grid units), as `paint` draws them.
+    fn texts(&self, p: &egui::Painter) -> Vec<texts::Texts> {
+        texts::Placer::new(&self.circuit, &measure(p)).1
+    }
+
+    /// The (component, is value) text under `g`.
+    fn hit_text(&self, g: (f32, f32), texts: &[texts::Texts]) -> Option<(usize, bool)> {
+        let p = Pos2::new(g.0, g.1);
+        let hit = |r: &Option<Rect>| r.is_some_and(|r| r.expand(0.1).contains(p));
+        texts.iter().enumerate().find_map(|(i, t)| if hit(&t.reference) { Some((i, false)) } else if hit(&t.value) { Some((i, true)) } else { None })
     }
 
     fn start_edit(&mut self, i: usize) {
@@ -304,7 +313,11 @@ impl Editor {
         };
         let pal = crate::theme::palette(ui.ctx());
         let (_, hi) = symbols::bbox(&c.kind, c.rot);
-        let at = view.to_screen(c.pos) + vec2(-35.0, hi.y * view.scale + 4.0);
+        // Over the value text where there is one, else under the symbol.
+        let idx = ed.idx;
+        let vr = texts::Placer::new(&self.circuit, &measure(ui.painter())).1[idx].value;
+        let at = vr.map_or(view.to_screen(c.pos) + vec2(-35.0, hi.y * view.scale + 4.0), |r| view.origin + r.left_top().to_vec2() * view.scale + vec2(-8.0, -6.0));
+        let Some(ed) = &mut self.wf.edit else { return };
         let (mut apply, mut cancel) = (false, false);
         egui::Area::new(egui::Id::unique("value_edit")).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
             let stroke = if ed.bad { Stroke::new(2.0, pal.error) } else { Stroke::new(1.0, pal.accent) };
@@ -419,7 +432,7 @@ impl Editor {
         }
         if resp.hovered() && !busy {
             match (&self.tool, &self.drag) {
-                (_, Drag::Move { .. }) if resp.dragged() => ui.ctx().set_cursor_icon(CursorIcon::Move),
+                (_, Drag::Move { .. } | Drag::Text { .. }) if resp.dragged() => ui.ctx().set_cursor_icon(CursorIcon::Move),
                 (Tool::Place(_) | Tool::Wire, _) => ui.ctx().set_cursor_icon(CursorIcon::Crosshair),
                 _ => {}
             }
@@ -576,7 +589,7 @@ impl Editor {
                     self.remember_part(&kind);
                     let is_net = matches!(kind, Kind::NetLabel { .. });
                     let label = if is_net { String::new() } else { next_label_in(self.circuit.components.iter().map(|c| c.label.as_str()), kind.prefix()) };
-                    self.circuit.components.push(Component { kind, pos: snap(g), rot: self.ghost_rot, label, part: None, rating: Default::default() });
+                    self.circuit.components.push(Component { kind, pos: snap(g), rot: self.ghost_rot, label, part: None, rating: Default::default(), ref_at: None, value_at: None });
                     self.topo();
                     if is_net {
                         // Ask the name right away; Enter keeps/changes it, Échap keeps the default.
@@ -632,10 +645,18 @@ impl Editor {
                 }
             }
         }
+        let texts = self.texts(ui.painter());
         if self.held_button.is_none() {
             if resp.drag_started_by(PointerButton::Primary) {
                 if let Some(o) = ui.input(|i| i.pointer.press_origin()) {
                     let go = to_grid(o);
+                    // A reference or value text: dragged on its own (KiCad).
+                    if let Some((idx, value)) = self.hit_text(go, &texts) {
+                        let r = if value { texts[idx].value } else { texts[idx].reference };
+                        let grab = r.map_or(Vec2::ZERO, |r| r.center() - Pos2::new(go.0, go.1));
+                        self.drag = Drag::Text { idx, value, grab, orig: self.circuit.clone(), pushed: false };
+                        return;
+                    }
                     let hit_c = self.hit_comp(go);
                     let hit_w = if hit_c.is_none() { self.hit_wire(go) } else { None };
                     if let Some(i) = hit_c {
@@ -656,6 +677,19 @@ impl Editor {
                     } else {
                         Drag::Rubber { start: o }
                     };
+                }
+            }
+            if let (true, Some(g), Drag::Text { idx, value, grab, orig, pushed }) = (resp.dragged_by(PointerButton::Primary), g, &mut self.drag) {
+                let (i, value) = (*idx, *value);
+                let off = Some(texts::offset_for(&self.circuit.components[i], Pos2::new(g.0, g.1) + *grab));
+                let c = &self.circuit.components[i];
+                if off != if value { c.value_at } else { c.ref_at } {
+                    if !std::mem::replace(pushed, true) {
+                        let orig = orig.clone();
+                        self.push_undo_of(orig);
+                    }
+                    let c = &mut self.circuit.components[i];
+                    *(if value { &mut c.value_at } else { &mut c.ref_at }) = off;
                 }
             }
             if resp.dragged_by(PointerButton::Primary) {
@@ -696,10 +730,23 @@ impl Editor {
                     self.sel_c.extend(comps);
                     self.sel_w.extend(wires);
                 }
+                if let Drag::Text { pushed: true, .. } = self.drag {
+                    self.params(); // the document changed (no effect on the simulation)
+                }
                 self.drag = Drag::None;
             }
-            if resp.double_clicked_by(PointerButton::Primary) {
-                if let Some(i) = g.and_then(|g| self.hit_value(g)) {
+            // Double-click on a moved text: back to its automatic place.
+            let moved_text = g.and_then(|g| self.hit_text(g, &texts)).filter(|&(i, v)| {
+                let c = &self.circuit.components[i];
+                if v { c.value_at.is_some() } else { c.ref_at.is_some() }
+            });
+            if let (true, Some((i, v))) = (resp.double_clicked_by(PointerButton::Primary), moved_text) {
+                self.snapshot();
+                let c = &mut self.circuit.components[i];
+                *(if v { &mut c.value_at } else { &mut c.ref_at }) = None;
+                self.params();
+            } else if resp.double_clicked_by(PointerButton::Primary) {
+                if let Some(i) = g.and_then(|g| self.hit_value(g, &texts)) {
                     self.select_comp(i, false);
                     self.start_edit(i);
                 }
@@ -709,6 +756,8 @@ impl Editor {
                         self.tool = Tool::Wire;
                         self.anchor = Some(pin);
                         self.wf.corners.clear();
+                    } else if let Some((i, _)) = self.hit_comp(g).is_none().then(|| self.hit_text(g, &texts)).flatten() {
+                        self.select_comp(i, shift);
                     } else if let Some(i) = self.hit_comp(g) {
                         self.select_comp(i, shift);
                         match &mut self.circuit.components[i].kind {
@@ -774,7 +823,9 @@ impl Editor {
         }
         // Components.
         let hover = raw.filter(|_| self.tool != Tool::Place(Kind::Ground) && !matches!(self.drag, Drag::Rubber { .. })).and_then(|g| self.hit_comp(g));
-        let font = FontId::proportional((s * 0.6).clamp(9.0, 16.0));
+        // Texts scale with the zoom (their boxes are in grid units), never below 9 px.
+        let font = FontId::proportional((s * texts::FONT_PX / texts::NOMINAL_SCALE).clamp(9.0, 16.0));
+        let placed = self.texts(p);
         // Labels sharing the hovered label's name light up together.
         let same_net = hover.and_then(|h| if let Kind::NetLabel { name, .. } = &self.circuit.components[h].kind { Some(name.as_str()) } else { None });
         // Live stress: one `issues()` per frame, then a lookup per part.
@@ -808,23 +859,16 @@ impl Editor {
                 let a = if sel || twin { 0.6 } else { 0.35 };
                 p.rect_stroke(sr.expand(2.0), 3.0, Stroke::new(1.0, pal.selection.gamma_multiply(a)), egui::StrokeKind::Outside);
             }
-            let (lo, hi) = symbols::bbox(&c.kind, c.rot);
-            let mid = at.x + (lo.x + hi.x) * 0.5 * s;
-            if !c.label.is_empty() {
-                p.text(Pos2::new(mid, at.y + lo.y * s - 2.0), Align2::CENTER_BOTTOM, &c.label, font.clone(), if sel { col } else { pal.text });
-            }
-            let v = symbols::value_text(&c.kind);
-            if !v.is_empty() && self.wf.edit.as_ref().is_none_or(|e| e.idx != i) {
-                // A pin on the bottom edge means a wire leaves downward: put the value to the right instead.
-                let pins = c.pins();
-                let (bot, right) = ((c.pos.1 as f32 + hi.y) as i32, (c.pos.0 as f32 + hi.x) as i32);
-                let (pos, align) = if pins.iter().any(|q| q.1 >= bot) {
-                    let x = at.x + hi.x * s + 4.0;
-                    if pins.iter().any(|q| q.0 >= right) { (Pos2::new(x, at.y + lo.y * s), Align2::LEFT_BOTTOM) /* wires left and right too: top-right corner */ } else { (Pos2::new(x, at.y + (lo.y + hi.y) * 0.5 * s), Align2::LEFT_CENTER) }
-                } else {
-                    (Pos2::new(mid, at.y + hi.y * s + 2.0), Align2::CENTER_TOP)
-                };
-                p.text(pos, align, v, font.clone(), if sel { col } else { pal.value_text });
+            // Reference and value where `texts::Placer` put them (upright, centred in their box).
+            let t = &placed[i];
+            let editing = self.wf.edit.as_ref().is_some_and(|e| e.idx == i);
+            for (r, txt, tc) in [(t.reference, texts::reference_text(c).to_string(), pal.text), (t.value.filter(|_| !editing), symbols::value_text(&c.kind), pal.value_text)] {
+                let Some(r) = r else { continue };
+                let centre = o + r.center().to_vec2() * s;
+                if matches!(self.drag, Drag::Text { idx, .. } if idx == i) {
+                    p.line_segment([centre, o + cr.center().to_vec2() * s], Stroke::new(1.0, pal.selection.gamma_multiply(0.5)));
+                }
+                p.text(centre, Align2::CENTER_CENTER, txt, font.clone(), if sel { col } else { tc });
             }
         }
         // Tool overlays.
@@ -920,7 +964,7 @@ mod tests {
 
     #[test]
     fn drag_bends_stretches_and_moves_inner_wires_rigidly() {
-        let r = |x| Component { kind: Kind::Resistor { ohms: 1.0 }, pos: (x, 0), rot: 0, label: String::new(), part: None, rating: Default::default() };
+        let r = |x| Component { kind: Kind::Resistor { ohms: 1.0 }, pos: (x, 0), rot: 0, label: String::new(), part: None, rating: Default::default(), ref_at: None, value_at: None };
         let (p0, p1) = (r(0).pins()[0], r(0).pins()[1]);
         // R0 at the origin, a wire from its right pin to (10, y), plus a dangling wire elsewhere.
         let orig = Circuit { components: vec![r(0)], wires: vec![Wire { a: p1, b: (10, p1.1) }, Wire { a: (20, 20), b: (20, 25) }], ..Default::default() };

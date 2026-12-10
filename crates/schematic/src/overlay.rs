@@ -12,7 +12,7 @@
 //! Components: dots also flow through the body, along the paths each symbol draws (`paths`): the
 //! two conducting diodes of a bridge, a relay's coil and its closed contact, each transformer winding,
 //! a transistor's leads to its base / channel bar, an IC's pins to its body.
-use crate::editor::{CanvasView, bbox, format_si, pin_names};
+use crate::editor::{CanvasView, FONT_PX, NOMINAL_SCALE, Placer, READING_ORDER, bbox, format_si, pin_names};
 use crate::icons::ph;
 use crate::theme::{Palette, palette};
 use ui_common::si::fmt_si;
@@ -689,12 +689,17 @@ impl Overlay {
             }
         }
 
+        // Readings go where no pin, wire, symbol, reference or value is (same placement as the editor's texts).
+        let (mut placer, _) = Placer::new(c, &|t: &str| p.layout_no_wrap(t.to_string(), FontId::proportional(FONT_PX), pal.text).size() / NOMINAL_SCALE);
+        let mut reading = |ci: usize, text: String, col: Color32| {
+            let size = (p.layout_no_wrap(text.clone(), FontId::monospace(12.0), col).size() + egui::vec2(4.0, 4.0)) / s;
+            let r = placer.place(ci, size, &READING_ORDER);
+            label(&p, &pal, view.origin + r.center().to_vec2() * s, Align2::CENTER_CENTER, text, col);
+        };
         for (ci, k) in c.components.iter().enumerate() {
             let pins = k.pins();
             let center = view.to_screen(k.pos);
             let i0 = sim.pin_current(ci, 0);
-            let (lo, hi) = bbox(&k.kind, k.rot);
-            let above = center + egui::vec2((lo.x + hi.x) * 0.5 * s, lo.y * s - 4.0); // just over the symbol box
             match &k.kind {
                 Kind::Led { color, .. } if i0 > 1e-5 => {
                     let a = ((i0 / 0.01).min(1.0).sqrt() * 190.0) as u8;
@@ -713,10 +718,10 @@ impl Overlay {
                 }
                 Kind::DcMotor { .. } => {
                     let txt = state_text(&k.kind, sim.state(ci)).unwrap_or_default();
-                    label(&p, &pal, above, Align2::CENTER_BOTTOM, txt, pal.text);
+                    reading(ci, txt, pal.text);
                 }
                 Kind::Thyristor { .. } | Kind::Triac { .. } | Kind::OptoTriac { .. } if sim.state(ci) > 0.5 => {
-                    label(&p, &pal, above, Align2::CENTER_BOTTOM, "passant".into(), pal.ok);
+                    reading(ci, "passant".into(), pal.ok);
                 }
                 Kind::Buzzer { .. } | Kind::Speaker { .. } if i0.abs() > 1e-3 => {
                     // Sound waves pulsing outwards; amplitude follows the current.
@@ -728,13 +733,13 @@ impl Overlay {
                     }
                 }
                 Kind::NetLabel { name, .. } if !matches!(name.trim(), "GND" | "0") => {
-                    label(&p, &pal, above, Align2::CENTER_BOTTOM, format_si(sim.pin_voltage(ci, 0), "V"), pal.value_text);
+                    reading(ci, format_si(sim.pin_voltage(ci, 0), "V"), pal.value_text);
                 }
                 Kind::Voltmeter => {
                     let v = sim.pin_voltage(ci, 0) - sim.pin_voltage(ci, 1);
-                    label(&p, &pal, above, Align2::CENTER_BOTTOM, format_si(v, "V"), pal.text);
+                    reading(ci, format_si(v, "V"), pal.text);
                 }
-                Kind::Ammeter => label(&p, &pal, above, Align2::CENTER_BOTTOM, format_si(i0, "A"), pal.text),
+                Kind::Ammeter => reading(ci, format_si(i0, "A"), pal.text),
                 Kind::Logic { vhigh, .. } | Kind::DFlipFlop { vhigh } => {
                     let outs: &[usize] = if matches!(k.kind, Kind::DFlipFlop { .. }) { &[2, 3] } else { &[pins.len() - 1] };
                     for &o in outs {
@@ -830,7 +835,7 @@ mod tests {
     use circuit::{Component, Wire};
 
     fn res(pos: Pos) -> Component {
-        Component { kind: Kind::Resistor { ohms: 1.0 }, pos, rot: 0, label: String::new(), part: None, rating: Default::default() }
+        Component { kind: Kind::Resistor { ohms: 1.0 }, pos, rot: 0, label: String::new(), part: None, rating: Default::default(), ref_at: None, value_at: None }
     }
     fn w(a: Pos, b: Pos) -> Wire {
         Wire { a, b }
@@ -912,7 +917,7 @@ mod tests {
     #[test]
     fn labels_link_zones_without_wires() {
         // Two nets joined only by same-named labels: current still has a path, KCL holds.
-        let lbl = |n: &str, pos| Component { kind: Kind::NetLabel { name: n.into(), dir: Default::default() }, pos, rot: 0, label: String::new(), part: None, rating: Default::default() };
+        let lbl = |n: &str, pos| Component { kind: Kind::NetLabel { name: n.into(), dir: Default::default() }, pos, rot: 0, label: String::new(), part: None, rating: Default::default(), ref_at: None, value_at: None };
         let c = Circuit { components: vec![res((0, 0)), res((20, 0)), lbl("A", (2, 0)), lbl("A", (18, 0))], wires: vec![], ..Default::default() };
         let g = Graph::build(&c);
         assert!(g.edges.is_empty());
@@ -955,7 +960,7 @@ mod tests {
     // ---- Physics invariants of the animated current, on real simulations ----
 
     fn part(kind: Kind, pos: Pos, rot: u8) -> Component {
-        Component { kind, pos, rot, label: String::new(), part: None, rating: Default::default() }
+        Component { kind, pos, rot, label: String::new(), part: None, rating: Default::default(), ref_at: None, value_at: None }
     }
     fn dc(v: f64) -> Kind {
         Kind::VoltageSource { wave: circuit::Waveform::Dc, vpp: 0.0, offset: v, freq: 0.0, duty: 0.5, phase_deg: 0.0 }

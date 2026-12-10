@@ -13,7 +13,7 @@ pub(crate) fn ckt(parts: &[(Kind, &[&str])]) -> Circuit {
     let mut ups: Vec<Vec<i32>> = vec![]; // x of pins going up, per net
     let mut downs: Vec<Vec<i32>> = vec![];
     for (i, (k, names)) in parts.iter().enumerate() {
-        let comp = Component { kind: k.clone(), pos: (200 * i as i32, 0), rot: 0, label: String::new(), part: None, rating: Default::default() };
+        let comp = Component { kind: k.clone(), pos: (200 * i as i32, 0), rot: 0, label: String::new(), part: None, rating: Default::default(), ref_at: None, value_at: None };
         for (j, (p, name)) in comp.pins().into_iter().zip(names.iter()).enumerate() {
             let ni = nets.iter().position(|n| n == name).unwrap_or_else(|| {
                 nets.push(name);

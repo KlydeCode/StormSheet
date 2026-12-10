@@ -50,6 +50,27 @@ impl Sym<'_> {
         let angle = if self.rot % 2 == 1 { -std::f32::consts::FRAC_PI_2 } else { 0.0 };
         self.p.add(egui::epaint::TextShape::new(pos, g, self.col).with_angle_and_anchor(angle, Align2::CENTER_CENTER));
     }
+    /// Pin name inside a body, upright at every rotation: starts just inside the body edge at
+    /// (x, y) and runs inward along `inward` (rotation-0 frame). `along`: when the pin ends up
+    /// vertical, the name turns to read bottom-to-top along it (KiCad), for tightly spaced pins.
+    fn pin_text(&self, x: f32, y: f32, inward: (f32, f32), t: &str, size: f32, along: bool) {
+        if self.s < 10.0 {
+            return;
+        }
+        let g = self.p.layout_no_wrap(t.to_string(), FontId::proportional((self.s * size).max(9.0)), self.col);
+        let d = self.pt(inward.0, inward.1) - self.pt(0.0, 0.0);
+        let d = d / d.length();
+        let vertical = d.y.abs() > 0.5;
+        let turned = vertical && along;
+        let extent = if turned || !vertical { g.size().x } else { g.size().y };
+        let centre = self.pt(x, y) + d * (0.12 * self.s + extent / 2.0);
+        let angle = if turned { -std::f32::consts::FRAC_PI_2 } else { 0.0 };
+        self.p.add(egui::epaint::TextShape::new(centre - g.size() / 2.0, g, self.col).with_angle_and_anchor(angle, Align2::CENTER_CENTER));
+    }
+    /// Unrotated frame centred (dx, dy) grid units from the symbol centre on screen: upright glyphs.
+    fn upright(&self, dx: f32, dy: f32) -> Sym<'_> {
+        Sym { p: self.p, c: self.c + egui::vec2(dx, dy) * self.s, rot: 0, s: self.s, st: self.st, col: self.col }
+    }
     /// Filled arrow head at `tip` pointing along (dx, dy) (rotation-0 coordinates).
     fn head(&self, tip: (f32, f32), d: (f32, f32), col: Color32) {
         let n = (d.0 * d.0 + d.1 * d.1).sqrt();
@@ -155,6 +176,7 @@ pub fn bbox(k: &Kind, rot: u8) -> (egui::Vec2, egui::Vec2) {
         Timer555 => ((-4.0, -3.5), (4.0, 3.5)),
         Comparator { .. } | OpAmp5 { .. } => ((-3.0, -2.0), (3.0, 2.0)),
         Ldr { .. } => ((-2.0, -1.6), (2.0, 1.0)),
+        Led { .. } => ((-2.0, -1.6), (2.0, 1.0)), // light arrows above
         Thermistor { .. } => ((-2.0, -1.4), (2.0, 1.0)),
         Buzzer { .. } => ((-2.0, -1.6), (2.0, 0.5)),
         Speaker { .. } => ((-2.0, -1.2), (2.0, 1.5)),
@@ -594,20 +616,26 @@ pub fn draw(p: &Painter, k: &Kind, c: Pos2, rot: u8, s: f32, col: Color32) {
                 _ if *vout < 0.0 => ("79xx", "IN", "OUT", "GND"),
                 _ => ("78xx", "IN", "OUT", "GND"),
             };
-            y.text(0.0, -0.45, title, 0.7);
-            y.text(-1.35, 0.55, l, 0.4);
-            y.text(1.3, 0.55, r, 0.4);
-            y.text(0.0, 0.85, b, 0.35);
+            // Upright at every rotation: pin names hug their pin, the title sits towards the side
+            // without pins (a smaller title beside the side pin when the box stands upright).
+            y.pin_text(-2.0, 0.0, (1.0, 0.0), l, 0.4, false);
+            y.pin_text(2.0, 0.0, (-1.0, 0.0), r, 0.4, false);
+            y.pin_text(0.0, 1.2, (0.0, -1.0), b, 0.35, false);
+            let free = y.pt(0.0, -1.0) - y.pt(0.0, 0.0);
+            let free = free / free.length();
+            let (tc, gc, size) = if rot % 2 == 0 { (free * 0.45, -free * 0.3, 0.7) } else { (egui::vec2(free.x * 0.4, -0.55), egui::vec2(free.x * 0.4, 0.75), 0.5) };
+            y.upright(tc.x, tc.y).text(0.0, 0.0, title, size);
+            let g = y.upright(gc.x, gc.y);
             if matches!(k, BuckRegulator { .. }) {
                 // Switching: a small inductor under the title.
                 for cx in [-0.4, 0.0, 0.4] {
-                    y.arc(cx, 0.3, 0.2, std::f32::consts::PI, std::f32::consts::TAU);
+                    g.arc(cx, 0.0, 0.2, std::f32::consts::PI, std::f32::consts::TAU);
                 }
             }
             if matches!(k, TempSensor { .. }) {
                 // Thermometer: bulb and stem.
-                y.circle(0.0, 0.35, 0.15);
-                y.line(&[(0.0, 0.2), (0.0, -0.05)]);
+                g.circle(0.0, 0.05, 0.15);
+                g.line(&[(0.0, -0.1), (0.0, -0.35)]);
             }
         }
         // TL431: Zener-like diode, triangle towards K, REF lead to the triangle from below.
@@ -702,7 +730,7 @@ pub fn draw(p: &Painter, k: &Kind, c: Pos2, rot: u8, s: f32, col: Color32) {
                 for (sx, name) in [(-1.0, l), (1.0, r)] {
                     if !name.is_empty() {
                         y.line(&[(sx * 4.0, py), (sx * 3.0, py)]);
-                        y.text(sx * 2.1, py, name, 0.42);
+                        y.pin_text(sx * 3.0, py, (-sx, 0.0), name, 0.42, true);
                     }
                 }
             }
@@ -793,7 +821,7 @@ mod tests {
     fn symbol_sheet() {
         let s = 20.0;
         let mut items: Vec<(Kind, u8)> = Kind::catalog().into_iter().map(|k| (k, 0)).collect();
-        for k in [Kind::Npn { beta: 100.0, is: 1e-14, br: 1.0, vaf: 0.0 }, Kind::RelaySpdt { coil_ohms: 100.0, pull_in: 5.0 }, Kind::Optocoupler { ctr: 1.0 }, Kind::Electrolytic { farads: 1e-6, esr: 0.1 }, Kind::SwitchSpdt { to_b: true }, Kind::Relay { coil_ohms: 400.0, pull_in: 3.5 }, Kind::RelayDpdt { coil_ohms: 400.0, pull_in: 3.5, latching: false }, Kind::CenterTapTransformer { lp: 10.0, ratio: 0.05 }, Kind::Varistor { volts: 430.0 }, Kind::Connector { pins: 3, style: circuit::ConnStyle::Screw }, Kind::UniversalMotor { ohms: 5.0, henries: 0.05, k: 0.1, inertia: 1e-3, load: 0.0 }, Kind::ShuntRef { vref: 2.495 }, Kind::BuckRegulator { vout: 5.0, eff: 0.85 }, Kind::TempSensor { temp_c: 25.0 }, Kind::OptoTriac { ift: 10e-3 }] {
+        for k in [Kind::Npn { beta: 100.0, is: 1e-14, br: 1.0, vaf: 0.0 }, Kind::RelaySpdt { coil_ohms: 100.0, pull_in: 5.0 }, Kind::Optocoupler { ctr: 1.0 }, Kind::Electrolytic { farads: 1e-6, esr: 0.1 }, Kind::SwitchSpdt { to_b: true }, Kind::Relay { coil_ohms: 400.0, pull_in: 3.5 }, Kind::RelayDpdt { coil_ohms: 400.0, pull_in: 3.5, latching: false }, Kind::CenterTapTransformer { lp: 10.0, ratio: 0.05 }, Kind::Varistor { volts: 430.0 }, Kind::Connector { pins: 3, style: circuit::ConnStyle::Screw }, Kind::UniversalMotor { ohms: 5.0, henries: 0.05, k: 0.1, inertia: 1e-3, load: 0.0 }, Kind::ShuntRef { vref: 2.495 }, Kind::BuckRegulator { vout: 5.0, eff: 0.85 }, Kind::TempSensor { temp_c: 25.0 }, Kind::OptoTriac { ift: 10e-3 }, Kind::Regulator { vout: 5.0, dropout: 2.0, iq: 1e-3 }, Kind::Timer555, Kind::OpAmp5 { gain: 1e5 }, Kind::Oscilloscope] {
             items.extend((1..4).map(|r| (k.clone(), r)));
         }
         let (cw, ch, cols) = (10.0 * s, 8.0 * s, 6usize);

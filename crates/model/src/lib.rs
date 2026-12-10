@@ -21,7 +21,7 @@ mod tests {
     use super::*;
 
     fn comp(kind: Kind, pos: Pos, rot: u8) -> Component {
-        Component { kind, pos, rot, label: String::new(), part: None, rating: Rating::NONE }
+        Component { kind, pos, rot, label: String::new(), part: None, rating: Rating::NONE, ref_at: None, value_at: None }
     }
 
     #[test]
@@ -157,5 +157,19 @@ mod tests {
         let c = Circuit { components: Kind::catalog().into_iter().map(|k| comp(k, (0, 0), 0)).collect(), wires: vec![], ..Default::default() };
         let s = serde_json::to_string(&c).unwrap();
         assert_eq!(serde_json::from_str::<Circuit>(&s).unwrap(), c);
+        assert!(!s.contains("ref_at") && !s.contains("value_at"), "automatic text positions are not written");
+    }
+
+    #[test]
+    fn moved_texts_round_trip_and_old_files_load() {
+        let mut c = Circuit { components: vec![comp(Kind::Resistor { ohms: 1.0 }, (0, 0), 1)], wires: vec![], ..Default::default() };
+        c.components[0].ref_at = Some([1.5, -2.0]);
+        let s = serde_json::to_string(&c).unwrap();
+        assert!(s.contains(r#""ref_at":[1.5,-2.0]"#) && !s.contains("value_at"), "{s}");
+        assert_eq!(serde_json::from_str::<Circuit>(&s).unwrap(), c);
+        c.components[0].value_at = Some([0.0, 1.2]);
+        assert_eq!(serde_json::from_str::<Circuit>(&serde_json::to_string(&c).unwrap()).unwrap(), c);
+        let old: Circuit = serde_json::from_str(r#"{"components":[{"kind":{"Resistor":{"ohms":1.0}},"pos":[0,0],"rot":0,"label":"R1"}],"wires":[]}"#).unwrap();
+        assert_eq!((old.components[0].ref_at, old.components[0].value_at), (None, None));
     }
 }

@@ -254,7 +254,7 @@ mod tests {
     use circuit::{Component, Wire};
 
     fn comp(kind: Kind, pos: (i32, i32), rot: u8, label: &str) -> Component {
-        Component { kind, pos, rot, label: label.into(), part: None, rating: Default::default() }
+        Component { kind, pos, rot, label: label.into(), part: None, rating: Default::default(), ref_at: None, value_at: None }
     }
     fn dc() -> Kind {
         Kind::VoltageSource { wave: circuit::Waveform::Dc, vpp: 0.0, offset: 5.0, freq: 0.0, duty: 0.5, phase_deg: 0.0 }
