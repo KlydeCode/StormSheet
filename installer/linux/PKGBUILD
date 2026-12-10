@@ -1,0 +1,36 @@
+# Arch Linux package, built from the tagged sources: `cd installer/linux && makepkg -si`
+pkgname=stormsheet
+pkgver=1.1.0
+pkgrel=1
+pkgdesc="Dessiner des schémas électroniques et les simuler en temps réel"
+arch=('x86_64' 'aarch64')
+url="https://github.com/KlydeCode/StormSheet"
+license=('custom')
+depends=('gcc-libs' 'glibc' 'libxkbcommon' 'hicolor-icon-theme')
+optdepends=('wayland: session Wayland'
+            'libx11: session X11'
+            'xdg-desktop-portal: boîtes de dialogue Ouvrir/Enregistrer')
+makedepends=('cargo' 'git')
+options=('!lto')
+source=("$pkgname::git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+prepare() {
+    cd "$pkgname"
+    export RUSTUP_TOOLCHAIN=stable
+    cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+    cd "$pkgname"
+    export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+    cargo build --frozen --release -p stormsheet
+}
+
+package() {
+    cd "$pkgname"
+    install -Dm755 target/release/stormsheet "$pkgdir/usr/bin/stormsheet"
+    install -Dm644 assets/icon.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/stormsheet.png"
+    install -Dm644 "$startdir/stormsheet.desktop" "$pkgdir/usr/share/applications/stormsheet.desktop"
+    install -Dm644 "$startdir/stormsheet-mime.xml" "$pkgdir/usr/share/mime/packages/stormsheet.xml"
+}

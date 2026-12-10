@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=StormSheet
+GenericName=Simulateur de circuits électroniques
+Comment=Dessiner des schémas électroniques et les simuler en temps réel
+Exec=stormsheet %f
+Icon=stormsheet
+Terminal=false
+Categories=Education;Science;Electronics;Engineering;
+MimeType=application/x-stormsheet;
+StartupWMClass=stormsheet
+Keywords=électronique;schéma;simulation;circuit;oscilloscope;

@@ -14,12 +14,19 @@ Télécharger `StormSheet-<version>-setup.exe` depuis la page [Releases](https:/
 
 Une version portable (`StormSheet-<version>-portable.exe`) est aussi disponible.
 
+## Installation (Linux, x86_64 et aarch64)
+
+- **Archive** : télécharger `StormSheet-<version>-linux-<arch>.tar.gz`, l'extraire et lancer `./install.sh`. Sans droits root : l'application s'installe dans `~/.local/bin`, avec une entrée dans le menu des applications et l'association des fichiers `.storm`. `./install.sh --uninstall` la retire.
+- **AppImage** : `StormSheet-<version>-<arch>.AppImage`, un seul fichier à rendre exécutable (`chmod +x`) puis lancer.
+- **Arch Linux** : `cd installer/linux && makepkg -si` (paquet `stormsheet`, compilé depuis les sources).
+
 ## Compiler
 
 ```
 cargo run --release -p stormsheet      # lancer l'application
 cargo test --workspace                 # tests
 powershell -File installer/build.ps1   # application + installateur dans dist/
+installer/linux/build.sh --arch all --appimage   # Linux x86_64 + aarch64 : archives et AppImage dans dist/
 ```
 
 Architecture : voir [ARCHITECTURE.md](ARCHITECTURE.md).

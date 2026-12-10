@@ -14,7 +14,7 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "StormSheet",
         eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default().with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png")).expect("assets/icon.png")),
+            viewport: egui::ViewportBuilder::default().with_app_id("stormsheet").with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png")).expect("assets/icon.png")),
             ..Default::default()
         },
         Box::new(|_cc| {

@@ -1,0 +1,57 @@
+# Builds the Linux archives and AppImages (x86_64 and aarch64, on native runners) and attaches them
+# to the GitHub release v<version of crates/app/Cargo.toml>, creating it if needed.
+# Runs on a version tag, by hand (Actions > Release Linux > Run workflow), and when this file changes.
+name: Release Linux
+
+on:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    paths: [".github/workflows/release-linux.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.arch }}
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev file desktop-file-utils
+      - name: Build archive and AppImage
+        run: installer/linux/build.sh --arch ${{ matrix.arch }} --appimage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/app/Cargo.toml | head -n1)"
+          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --title "StormSheet $v" --notes "StormSheet $v"
+          gh release upload "v$v" dist/* --clobber
