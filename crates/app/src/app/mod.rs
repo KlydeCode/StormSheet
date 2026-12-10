@@ -21,6 +21,10 @@ mod dock;
 mod examples;
 mod menus;
 mod sim_loop;
+#[cfg(test)]
+mod app_tests;
+#[cfg(test)]
+mod ui_flow;
 
 pub use examples::EXAMPLES;
 
@@ -148,6 +152,9 @@ pub struct App {
     title: String,
     /// Real app (`App::new`): preferences and autosave go to disk. Off in tests and screenshots.
     persist: bool,
+    /// Canvas origin and pixels per grid unit of the last frame, for the UI tests' mouse.
+    #[cfg(test)]
+    canvas: (egui::Pos2, f32),
 }
 
 impl Default for App {
@@ -209,6 +216,8 @@ impl App {
             file_error: None,
             title: String::new(),
             persist: false,
+            #[cfg(test)]
+            canvas: (egui::Pos2::ZERO, 1.0),
             prefs,
         };
         app.overlay.opts.dots = app.prefs.current_view;
@@ -470,6 +479,10 @@ impl eframe::App for App {
             });
         }
         let view = self.editor.show(ui);
+        #[cfg(test)]
+        {
+            self.canvas = (view.origin, view.scale);
+        }
         self.cursor = ui.input(|i| i.pointer.hover_pos()).filter(|m| view.rect.contains(*m)).map(|m| {
             let g = (m - view.origin) / view.scale;
             (g.x.round() as i32, g.y.round() as i32)

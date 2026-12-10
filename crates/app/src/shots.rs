@@ -34,6 +34,7 @@ pub fn shoot_with(name: &str, app: App, size: (f32, f32), frames: usize, act: im
 pub fn with_example(i: usize) -> App {
     let mut app = App::default();
     app.editor.load(serde_json::from_str(EXAMPLES[i].1).unwrap());
+    app.editor.set_view(None); // as Fichier > Exemples: fitted in the canvas
     app
 }
 
@@ -305,5 +306,16 @@ fn shots_paths() {
         app.editor.load(c.clone());
         app.start();
         shoot(&format!("paths_relays_{tag}"), app, (1600.0, 1000.0), 40);
+    }
+}
+
+/// The validated-circuit examples (boost … Wien) running, dark: target/shots/example_NN_dark.png.
+#[test]
+#[ignore]
+fn shots_validated_examples() {
+    for i in 25..EXAMPLES.len() {
+        let mut app = with_example(i);
+        app.start();
+        shoot(&format!("example_{i:02}_dark"), app, (1600.0, 900.0), 40);
     }
 }

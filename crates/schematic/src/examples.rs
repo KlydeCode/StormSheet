@@ -1,5 +1,5 @@
 //! The built-in example circuits (examples/*.json), by menu title.
-pub const EXAMPLES: [(&str, &str); 25] = [
+pub const EXAMPLES: [(&str, &str); 36] = [
     ("Diviseur de tension", include_str!("../../../examples/diviseur_tension.json")),
     ("Charge RC avec oscilloscope", include_str!("../../../examples/charge_rc.json")),
     ("Filtre RC passe-bas (FFT)", include_str!("../../../examples/filtre_rc_fft.json")),
@@ -25,4 +25,15 @@ pub const EXAMPLES: [(&str, &str); 25] = [
     ("Inverseur de sens d'un moteur (relais 2RT)", include_str!("../../../examples/inverseur_moteur_dpdt.json")),
     ("Gradateur TRIAC + DIAC sur lampe 230 V~", include_str!("../../../examples/gradateur_triac.json")),
     ("Alimentation 5 V LM7805 (vraies références)", include_str!("../../../examples/alim_5v_lm7805.json")),
+    ("Convertisseur boost 5 V → 12 V (MOSFET IRFZ44N)", include_str!("../../../examples/boost_5v_12v.json")),
+    ("Convertisseur buck 12 V → 5 V (MOSFET P IRF4905)", include_str!("../../../examples/buck_12v_5v.json")),
+    ("Pont en H : moteur dans les deux sens", include_str!("../../../examples/pont_h_moteur.json")),
+    ("NE555 en PWM + MOSFET sur une lampe", include_str!("../../../examples/pwm_555_mosfet.json")),
+    ("Alimentation réglable LM317 (potentiomètre)", include_str!("../../../examples/lm317_reglable.json")),
+    ("Ampli inverseur ×−10 (TL072, ±12 V)", include_str!("../../../examples/ampli_inverseur_tl072.json")),
+    ("Ampli non-inverseur ×11 (TL072, ±12 V)", include_str!("../../../examples/ampli_non_inverseur_tl072.json")),
+    ("Filtre Sallen-Key passe-bas 1,1 kHz + oscilloscope", include_str!("../../../examples/sallen_key_passe_bas.json")),
+    ("Ampli émetteur commun BC547 + oscilloscope", include_str!("../../../examples/emetteur_commun_bc547.json")),
+    ("Push-pull classe AB (BD139 / BD140)", include_str!("../../../examples/push_pull_classe_ab.json")),
+    ("Oscillateur à pont de Wien (TL072, 1,6 kHz)", include_str!("../../../examples/oscillateur_wien.json")),
 ];

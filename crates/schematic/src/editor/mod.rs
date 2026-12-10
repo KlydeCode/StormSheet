@@ -66,6 +66,8 @@ pub struct Editor {
     anchor: Option<Pos>,
     pan: Option<egui::Vec2>,
     scale: f32,
+    /// Fit the drawing in the canvas on the next frame (a document opened without a saved view).
+    fit: bool,
     drag: Drag,
     clip: Option<Circuit>,
     paste_n: i32,
@@ -121,6 +123,7 @@ impl Default for Editor {
             anchor: None,
             pan: None,
             scale: 20.0,
+            fit: false,
             drag: Drag::None,
             clip: None,
             paste_n: 0,
@@ -195,11 +198,25 @@ impl Editor {
         self.pan.map(|p| View { zoom: self.scale, pan: [p.x, p.y] })
     }
 
-    /// Restore a saved zoom/pan; None = centre on the origin at the default zoom.
+    /// Restore a saved zoom/pan; None = the whole drawing in view on the next frame (at most the
+    /// default zoom; an empty document is centred on the origin).
     pub fn set_view(&mut self, v: Option<View>) {
         let ok = v.filter(|v| v.zoom.is_finite() && v.pan.iter().all(|x| x.is_finite()));
         self.scale = ok.map_or(20.0, |v| v.zoom.clamp(6.0, 90.0));
         self.pan = ok.map(|v| egui::vec2(v.pan[0], v.pan[1]));
+        self.fit = ok.is_none();
+    }
+
+    /// Zoom (≤ the default) and pan showing every pin and wire of the drawing, with a margin for
+    /// symbols and their texts, in a canvas of `size`; None for an empty drawing.
+    pub fn fit_view(&self, size: egui::Vec2) -> Option<(f32, egui::Vec2)> {
+        let pts = self.circuit.components.iter().flat_map(|c| c.pins()).chain(self.circuit.wires.iter().flat_map(|w| [w.a, w.b]));
+        let (lo, hi) = pts.fold(None, |b: Option<(Pos, Pos)>, p| Some(b.map_or((p, p), |(l, h)| ((l.0.min(p.0), l.1.min(p.1)), (h.0.max(p.0), h.1.max(p.1))))))?;
+        const MARGIN: f32 = 4.0; // grid units around the pins: symbol bodies, labels, values
+        let (w, h) = ((hi.0 - lo.0) as f32 + 2.0 * MARGIN, (hi.1 - lo.1) as f32 + 2.0 * MARGIN);
+        let scale = (size.x / w).min(size.y / h).clamp(6.0, 20.0);
+        let centre = egui::vec2(lo.0 as f32 + hi.0 as f32, lo.1 as f32 + hi.1 as f32) / 2.0;
+        Some((scale, size / 2.0 - centre * scale))
     }
 
     /// Message in the status bar (text, is_error).
@@ -807,5 +824,28 @@ mod tests {
         e.start_place(Kind::NetLabel { name: "B".into(), dir: LabelDir::Plain });
         e.cycle_label_dir();
         assert!(e.tool == Tool::Place(Kind::NetLabel { name: "B".into(), dir: LabelDir::Input }));
+    }
+
+    #[test]
+    fn documents_without_a_view_fit_in_the_canvas() {
+        let mut e = Editor::default();
+        assert_eq!(e.fit_view(egui::vec2(800.0, 600.0)), None, "empty drawing: centred, default zoom");
+        for (name, json) in crate::examples::EXAMPLES {
+            e.load(serde_json::from_str(json).unwrap());
+            e.set_view(None);
+            assert!(e.fit);
+            let size = egui::vec2(900.0, 780.0); // canvas of a 1600 × 900 window with both side panels
+            let (scale, pan) = e.fit_view(size).unwrap();
+            assert!((6.0..=20.0).contains(&scale), "{name}: {scale}");
+            for p in e.circuit.components.iter().flat_map(|c| c.pins()) {
+                let s = pan + egui::vec2(p.0 as f32, p.1 as f32) * scale;
+                assert!(s.x > 0.0 && s.y > 0.0 && s.x < size.x && s.y < size.y, "{name}: pin {p:?} at {s:?}");
+            }
+        }
+        // A small drawing keeps the default zoom.
+        e.load(Circuit { components: vec![circuit::Component { kind: Kind::Resistor { ohms: 1.0 }, pos: (30, 0), rot: 0, label: String::new(), part: None, rating: Default::default() }], ..Default::default() });
+        assert_eq!(e.fit_view(egui::vec2(800.0, 600.0)), Some((20.0, egui::vec2(400.0 - 600.0, 300.0))));
+        e.set_view(Some(View { zoom: 30.0, pan: [1.0, 2.0] }));
+        assert!(!e.fit, "a saved view is kept");
     }
 }

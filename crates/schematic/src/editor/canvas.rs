@@ -372,6 +372,11 @@ impl Editor {
         let rect = resp.rect;
         painter.rect_filled(rect, 0.0, pal.canvas_bg);
         let painter = painter.with_clip_rect(rect);
+        if std::mem::take(&mut self.fit) {
+            if let Some((scale, pan)) = self.fit_view(rect.size()) {
+                (self.scale, self.pan) = (scale, Some(pan));
+            }
+        }
         let mut pan = *self.pan.get_or_insert(rect.size() / 2.0);
 
         // Zoom on cursor.

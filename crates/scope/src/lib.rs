@@ -441,6 +441,17 @@ impl ScopeView {
         self.push_multi(t, &[ch1, ch2]);
     }
 
+    /// Measures of trace `k` over [t0, t1] of the recorded samples, computed as the measurement
+    /// table does for its window (uniform resampling, then `measures`). None without data there.
+    pub fn measures_between(&self, k: usize, t0: f64, t1: f64) -> Option<Measures> {
+        Self::uniform(&rows_in(&self.buf, t0, t1), k, t0, t1, NPTS).map(|(d, dt)| measures(&d, dt))
+    }
+
+    /// Time of the newest sample.
+    pub fn last_time(&self) -> Option<f64> {
+        self.buf.back().map(|r| r[0])
+    }
+
     pub fn clear(&mut self) {
         self.buf.clear();
         self.left = None;
