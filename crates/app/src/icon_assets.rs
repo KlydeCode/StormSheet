@@ -1,15 +1,14 @@
-//! Generator of `assets/icon.png` (256 px) and `assets/icon.ico` (16–256 px): a lightning bolt and
-//! a sine wave on a schematic-blue rounded square, in the app's palette. Regenerate with
+//! Generator of `assets/icon.png` (256 px) and `assets/icon.ico` (16–256 px): a white sine wave on
+//! a flat blue rounded square. Regenerate with
 //! `cargo test -p stormsheet --release make_icon -- --ignored`.
 
 use std::f32::consts::TAU;
 
 const SIZES: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
-const BOLT: [(f32, f32); 6] = [(0.60, 0.12), (0.28, 0.54), (0.47, 0.54), (0.40, 0.74), (0.72, 0.40), (0.53, 0.40)];
-
-fn lerp(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
-    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-}
+const BLUE: [f32; 3] = [37.0, 99.0, 235.0];
+const WHITE: [f32; 3] = [255.0; 3];
+/// The wave: one period over x ∈ [0.22, 0.78], amplitude 0.16, stroke 0.045 with round caps.
+const SAMPLES: usize = 80;
 
 /// Signed distance to a rounded square of half-size `h` and corner radius `r`, centred at (0.5, 0.5).
 fn rounded_square(x: f32, y: f32, h: f32, r: f32) -> f32 {
@@ -17,36 +16,26 @@ fn rounded_square(x: f32, y: f32, h: f32, r: f32) -> f32 {
     qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r
 }
 
-fn in_bolt(x: f32, y: f32) -> bool {
-    let mut inside = false;
-    for i in 0..BOLT.len() {
-        let ((x0, y0), (x1, y1)) = (BOLT[i], BOLT[(i + 1) % BOLT.len()]);
-        if (y0 > y) != (y1 > y) && x < x0 + (y - y0) / (y1 - y0) * (x1 - x0) {
-            inside = !inside;
-        }
-    }
-    inside
+fn wave(k: usize) -> (f32, f32) {
+    let t = k as f32 / SAMPLES as f32;
+    (0.22 + 0.56 * t, 0.5 - 0.16 * (TAU * t).sin())
 }
 
-fn wave_y(x: f32) -> f32 {
-    0.83 + 0.04 * ((x - 0.17) / 0.66 * 2.0 * TAU).sin()
-}
-
-/// Whether (x, y) is within `half` of the sine wave (sampled, the slope is gentle).
-fn on_wave(x: f32, y: f32, half: f32) -> bool {
-    if !(0.17..=0.83).contains(&x) || (y - 0.83).abs() > 0.1 {
-        return false;
-    }
-    (0..=24).any(|k| {
-        let sx = x + (k as f32 - 12.0) * 0.004;
-        (sx - x).hypot(wave_y(sx) - y) < half
-    })
+/// Distance from (x, y) to the sampled wave polyline.
+fn wave_dist(x: f32, y: f32) -> f32 {
+    (0..SAMPLES)
+        .map(|k| {
+            let ((ax, ay), (bx, by)) = (wave(k), wave(k + 1));
+            let (dx, dy) = (bx - ax, by - ay);
+            let t = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+            (x - ax - t * dx).hypot(y - ay - t * dy)
+        })
+        .fold(f32::INFINITY, f32::min)
 }
 
 /// Straight RGBA of the icon at `px` × `px` (3 × 3 supersampling).
 pub fn render(px: u32) -> Vec<u8> {
     const N: u32 = 3;
-    let (bg_top, bg_bot, blue, yellow, green) = ([38.0, 46.0, 60.0], [16.0, 19.0, 25.0], [90.0, 175.0, 255.0], [245.0, 215.0, 110.0], [70.0, 200.0, 120.0]);
     let mut out = Vec::with_capacity((px * px * 4) as usize);
     for j in 0..px {
         for i in 0..px {
@@ -55,19 +44,11 @@ pub fn render(px: u32) -> Vec<u8> {
                 for si in 0..N {
                     let x = (i as f32 + (si as f32 + 0.5) / N as f32) / px as f32;
                     let y = (j as f32 + (sj as f32 + 0.5) / N as f32) / px as f32;
-                    let d = rounded_square(x, y, 0.46, 0.2);
-                    if d > 0.0 {
+                    if rounded_square(x, y, 0.46, 0.18) > 0.0 {
                         continue;
                     }
-                    let c = if in_bolt(x, y) {
-                        yellow
-                    } else if on_wave(x, y, 0.022) {
-                        green
-                    } else if d > -0.03 {
-                        blue
-                    } else {
-                        lerp(bg_top, bg_bot, y)
-                    };
+                    let near = (0.15..0.85).contains(&x) && (0.2..0.8).contains(&y);
+                    let c = if near && wave_dist(x, y) < 0.0225 { WHITE } else { BLUE };
                     for k in 0..3 {
                         acc[k] += c[k];
                     }
